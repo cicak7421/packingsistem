@@ -2011,3 +2011,6 @@ tr.order-row.row-critical > td:first-child { box-shadow: inset 3px 0 0 var(--dan
 .orders-filter-row { gap: 8px; }
 .orders-filter-row input[type="search"], .orders-filter-row input[type="text"] { flex: 1 1 240px; min-width: 200px; margin-bottom: 0; }
 .orders-filter-row select { flex: 0 1 auto; min-width: 160px; }
+
+/* v9: ikon logo biru polos di semua ukuran layar (login HP, topbar) */
+.brand .brand-mark { background: var(--primary); color: #fff; box-shadow: none; border-radius: 9px; }
