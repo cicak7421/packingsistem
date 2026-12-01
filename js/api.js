@@ -277,19 +277,19 @@ function tickShellClock() {
 
 
 // ---------- Tema terang / gelap ----------
-// Disimpan di localStorage ('flowmua_theme': light | dark). Kalau belum pernah dipilih, ikut pengaturan sistem.
+// Disimpan di localStorage ('flowmua_theme_v2': light | dark). Default: terang (desain v9).
 function currentTheme() {
   return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
 }
 function applyTheme(t) {
   document.documentElement.setAttribute('data-theme', t);
   const m = document.querySelector('meta[name="theme-color"]');
-  if (m) m.setAttribute('content', t === 'dark' ? '#0b1250' : '#1b2ab4');
+  if (m) m.setAttribute('content', t === 'dark' ? '#111318' : '#ffffff');
 }
 function toggleTheme() {
   const next = currentTheme() === 'dark' ? 'light' : 'dark';
   applyTheme(next);
-  try { localStorage.setItem('flowmua_theme', next); } catch (e) { /* abaikan */ }
+  try { localStorage.setItem('flowmua_theme_v2', next); } catch (e) { /* abaikan */ }
 }
 function themeIcons() {
   return '<svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>'
