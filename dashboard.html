@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#ffffff">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <script>(function(){try{var t=localStorage.getItem("flowmua_theme_v2");if(!t)t="light";if(t==="dark")document.documentElement.setAttribute("data-theme","dark")}catch(e){}})()</script>
-<link rel="stylesheet" href="css/style.css?v=97d69758">
+<link rel="stylesheet" href="css/style.css?v=a5683755">
 <!-- Font dimuat NON-blocking (tampilan langsung muncul pakai font sistem, lalu ganti mulus begitu font siap) -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"></noscript>
@@ -19,7 +19,7 @@
 <script>(function(){var errs=[];addEventListener('error',function(e){var t=e.target;errs.push(t&&t.src?'Gagal memuat '+t.src.split('?')[0].replace(location.origin,''):(e.message||'error'));},true);addEventListener('unhandledrejection',function(e){errs.push(String(e.reason&&e.reason.message||e.reason));});setTimeout(function(){var s=document.getElementById('appShell');if(!s||s.firstElementChild)return;var b=document.createElement('div');b.style.cssText='position:fixed;inset:0;z-index:9999;background:#fff;display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,sans-serif';b.innerHTML='<div style="max-width:420px;text-align:center"><h2 style="margin:0 0 8px">Halaman gagal dimuat</h2><p style="color:#555;margin:0 0 14px">Coba muat ulang. Kalau tetap kosong, reset sesi lalu login lagi.</p><pre id="wdErr" style="text-align:left;background:#f4f4f6;padding:10px;border-radius:8px;font-size:12px;white-space:pre-wrap;max-height:120px;overflow:auto"></pre><button id="wdReload" style="padding:10px 16px;margin:4px;border:0;border-radius:8px;background:#1b2ab4;color:#fff;cursor:pointer">Muat ulang</button><button id="wdReset" style="padding:10px 16px;margin:4px;border:1px solid #ccc;border-radius:8px;background:#fff;cursor:pointer">Reset sesi &amp; login ulang</button></div>';document.body.appendChild(b);document.getElementById('wdErr').textContent=errs.length?errs.slice(0,5).join('\n'):'(tidak ada error tercatat)';document.getElementById('wdReload').onclick=function(){location.reload();};document.getElementById('wdReset').onclick=function(){try{localStorage.clear();}catch(e){}try{sessionStorage.clear();}catch(e){}location.href='/login.html';};},4000);})();</script>
 
 <script src="js/api.js?v=8346391d"></script>
-<script src="js/ui.js?v=61437c9d"></script>
+<script src="js/ui.js?v=20a598de"></script>
 <script>renderAppShell((function(){var t=new URLSearchParams(location.search).get('tab');return ['import','kirim-pesanan','cek-status','export','performance','affiliate','estimasi','konfigurasi','users'].indexOf(t)>-1?t:'dashboard'})());</script>
 
 <div class="container-wide">
@@ -527,7 +527,7 @@
 
   <div id="panel-retur" style="display:none;">
     <h1 class="page-title">Retur</h1>
-    <p class="page-subtitle">Paket yang balik ke gudang. Tim packing mencatatnya lewat <b>Scan Packing &rarr; mode Retur</b> (cukup scan resi). Stok <b>belum</b> berubah sampai admin/CS <b>memvalidasi</b> di daftar bawah: isi per SKU berapa pcs yang <b>balik</b> dan berapa yang <b>rusak</b> &mdash; yang masuk Inventory = balik &minus; rusak. Kalau ada yang kurang / rusak, hasilnya <b>Tidak sesuai</b> dan wajib diisi kenapa. Alasan retur diisi di sini dan tidak terlihat oleh akun packing. Pesanan retur otomatis dihitung Rp0 di Estimasi Penghasilan.</p>
+    <p class="page-subtitle">Paket yang balik ke gudang. Tim packing mencatatnya lewat <b>Scan Packing &rarr; mode Retur</b> (cukup scan resi). Stok <b>belum</b> berubah sampai admin/CS <b>memvalidasi</b> di daftar bawah: isi per SKU berapa pcs yang <b>balik</b> dan berapa yang <b>rusak</b> &mdash; yang masuk Inventory = balik &minus; rusak. Kalau ada yang kurang / rusak, hasilnya <b>Tidak sesuai</b> dan wajib diisi kenapa. <b>Retur sebagian?</b> Klik <b>Pilih produk</b> lalu centang produk (dan jumlah pcs) yang diretur saja &mdash; produk lain tetap dihitung penghasilan. Alasan retur diisi di sini dan tidak terlihat oleh akun packing. Produk yang diretur otomatis tidak dihitung di Estimasi Penghasilan.</p>
 
     <div id="returNotice"></div>
 
@@ -568,7 +568,7 @@
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Waktu Retur</th><th>No. Pesanan / Resi</th><th>Toko</th><th>SKU</th><th>Validasi</th><th>Detail Barang Balik</th><th>Alasan</th><th>Dicatat oleh</th><th style="text-align:right;">Nilai</th><th></th></tr></thead>
+          <thead><tr><th>Waktu Retur</th><th>No. Pesanan / Resi</th><th>Toko</th><th>SKU / Diretur</th><th>Validasi</th><th>Detail Barang Balik</th><th>Alasan</th><th>Dicatat oleh</th><th style="text-align:right;">Nilai</th><th></th></tr></thead>
           <tbody id="returTable"><tr><td colspan="10" class="empty-state">Memuat data...</td></tr></tbody>
         </table>
       </div>
@@ -618,16 +618,18 @@
         </div>
         <button class="modal-close" onclick="closeReturValidasi()" aria-label="Tutup">&times;</button>
       </div>
-      <p class="hint" style="margin:6px 0 10px;">Isi sesuai barang yang benar-benar ada di paket. <b>Balik</b> = pcs yang diterima kembali. <b>Rusak</b> = dari yang balik, berapa yang rusak / tidak layak jual. Yang masuk stok = balik &minus; rusak.</p>
+      <p class="hint rv-pilih-only" style="margin:6px 0 10px;">Centang produk yang <b>diretur</b> pembeli (sesuai pengajuan retur di marketplace) dan isi jumlah pcs-nya. Produk yang tidak dicentang tetap dihitung penghasilan di Estimasi.</p>
+      <p class="hint rv-val" style="margin:6px 0 10px;"><b>Diretur</b> = pcs yang diretur pembeli (retur sebagian? kurangi / jadikan 0). Isi sesuai barang yang benar-benar ada di paket. <b>Balik</b> = pcs yang diterima kembali. <b>Rusak</b> = dari yang balik, berapa yang rusak / tidak layak jual. Yang masuk stok = balik &minus; rusak.</p>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>SKU</th><th style="text-align:center;">Dipesan</th><th style="text-align:center;">Balik</th><th style="text-align:center;">Rusak</th><th style="text-align:center;">Masuk stok</th></tr></thead>
+          <thead><tr><th>SKU</th><th style="text-align:center;">Dipesan</th><th style="text-align:center;">Diretur</th><th class="rv-val" style="text-align:center;">Balik</th><th class="rv-val" style="text-align:center;">Rusak</th><th class="rv-val" style="text-align:center;">Masuk stok</th></tr></thead>
           <tbody id="rvItems"></tbody>
         </table>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
-        <button type="button" class="btn-outline" style="width:auto; margin:0; padding:6px 10px;" onclick="returValPreset('semua')">Semua balik lengkap</button>
-        <button type="button" class="btn-outline" style="width:auto; margin:0; padding:6px 10px;" onclick="returValPreset('kosong')">Tidak ada yang balik</button>
+        <button type="button" class="btn-outline" style="width:auto; margin:0; padding:6px 10px;" onclick="returValPreset('retur-semua')">Semua produk diretur</button>
+        <button type="button" class="btn-outline rv-val" style="width:auto; margin:0; padding:6px 10px;" onclick="returValPreset('semua')">Semua balik lengkap</button>
+        <button type="button" class="btn-outline rv-val" style="width:auto; margin:0; padding:6px 10px;" onclick="returValPreset('kosong')">Tidak ada yang balik</button>
       </div>
       <div id="rvKondisiWrap" style="display:none; margin-top:12px;">
         <label for="rvKondisi">Hasil cek</label>
@@ -635,11 +637,11 @@
         <div class="hint">SKU pesanan ini tidak terbaca, jadi stok tidak berubah otomatis.</div>
       </div>
       <div id="rvHasil" style="margin-top:14px;"></div>
-      <div id="rvMasalahWrap" style="display:none; margin-top:12px;">
+      <div id="rvMasalahWrap" class="rv-val" style="display:none; margin-top:12px;">
         <label for="rvMasalah">Kenapa tidak sesuai? *</label>
         <select id="rvMasalah"></select>
       </div>
-      <div style="margin-top:12px;">
+      <div class="rv-val" style="margin-top:12px;">
         <label for="rvCatatan">Catatan (opsional)</label>
         <input id="rvCatatan" type="text" maxlength="300" placeholder="Contoh: 1 pcs penyok, dus sobek">
       </div>
@@ -671,9 +673,9 @@
   <div class="modal-box" id="orderDetailBox"></div>
 </div>
 
-<script src="js/afParser.js?v=b03e8f03"></script>
-<script src="js/dashboard.js?v=66b3b6f7"></script>
-<script src="js/retur.js?v=ed3071c2"></script>
-<script src="js/liveSync.js?v=46c9e3cf"></script>
+<script src="js/afParser.js?v=870cb50f"></script>
+<script src="js/dashboard.js?v=e8c87cb1"></script>
+<script src="js/retur.js?v=9a523a86"></script>
+<script src="js/liveSync.js?v=5d8e7efb"></script>
 </body>
 </html>
