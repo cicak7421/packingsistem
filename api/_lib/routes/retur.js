@@ -3,7 +3,7 @@ const supabase = require('../supabase');
 const { requireAuth, requireRole } = require('../auth');
 const { cleanResi } = require('../skuHelpers');
 const { AF_DEFAULT_POTONGAN_PERSEN } = require('../skuPrices');
-const { RETUR_MISSING_MSG, VALIDASI_MISSING_MSG, DETAIL_MISSING_MSG, RETUR_ALASAN, RETUR_MASALAH, isReturColErr, isValidasiColErr, isDetailColErr, normKondisi, returOrderItems, adjustStockForRetur } = require('../returHelpers');
+const { RETUR_MISSING_MSG, VALIDASI_MISSING_MSG, DETAIL_MISSING_MSG, RETUR_ALASAN, RETUR_MASALAH, isReturColErr, isValidasiColErr, isDetailColErr, normKondisi, returOrderItems, returItemsWithPilihan, isReturSebagian, adjustStockForRetur } = require('../returHelpers');
 const estimasi = require('./estimasi');
 
 const router = express.Router();
@@ -17,6 +17,9 @@ const router = express.Router();
 //    selain itu TIDAK SESUAI dan wajib diisi kenapa (retur_masalah). Detail disimpan di retur_items.
 // 3. Estimasi Penghasilan: pesanan retur dihitung Rp0, nilainya dicatat terpisah (layar & Excel).
 // 4. Salah scan? Batalkan dari tab Retur -> status & stok kembali seperti semula.
+// 5. Retur sebagian: CS memilih produk (dan jumlah pcs) mana saja yang diretur pembeli
+//    (PUT /:id/items, atau kolom "Diretur" di form validasi). Yang tidak diretur tetap dihitung
+//    penghasilan di Estimasi, dan validasi membandingkan barang balik dengan yang DIRETUR saja.
 
 const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
 const wibDate = (ts) => new Date(new Date(ts).getTime() + WIB_OFFSET_MS).toISOString().slice(0, 10);
@@ -135,7 +138,7 @@ router.get('/', requireAuth, requireRole('admin', 'cs'), async (req, res) => {
   // menunggu = belum divalidasi; sesuai / tidak_sesuai = hasil akhir yang SUDAH divalidasi.
   const summary = { total: all.length, nilai: 0, menunggu: 0, sesuai: 0, tidak_sesuai: 0 };
   const rows = all.map((o) => {
-    const nilai = o.is_affiliate ? 0 : estimasi.estimateOrder(o, potongan).estimasi;
+    const nilai = o.is_affiliate ? 0 : estimasi.returValue(o, estimasi.estimateOrder(o, potongan));
     summary.nilai += nilai;
     summary[o.retur_validated_at ? normKondisi(o.retur_kondisi) : 'menunggu'] += 1;
     return { o, nilai };
@@ -176,7 +179,8 @@ router.get('/', requireAuth, requireRole('admin', 'cs'), async (req, res) => {
       retur_alasan: o.retur_alasan || '',
       retur_catatan: o.retur_catatan || '',
       retur_by_name: names[o.retur_by] || null,
-      items: returOrderItems(o), // isi pesanan per SKU -> bahan form validasi
+      items: returItemsWithPilihan(o), // isi pesanan per SKU + pcs yang diretur -> bahan form pilih / validasi
+      sebagian: isReturSebagian(o),
       retur_items: Array.isArray(o.retur_items) ? o.retur_items : null, // detail hasil validasi
       retur_masalah: o.retur_masalah || '',
       nilai,
@@ -218,10 +222,10 @@ router.get('/export', requireAuth, requireRole('admin', 'cs'), async (req, res) 
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Flowmua';
   const ws = wb.addWorksheet('Retur');
-  const HEAD = ['Waktu Retur (WIB)', 'Tanggal Pesanan', 'No. Pesanan', 'No. Resi', 'Toko', 'Platform', 'Jasa Kirim', 'SKU', 'Jumlah',
+  const HEAD = ['Waktu Retur (WIB)', 'Tanggal Pesanan', 'No. Pesanan', 'No. Resi', 'Toko', 'Platform', 'Jasa Kirim', 'SKU', 'Jumlah', 'Produk Diretur',
     'Status Validasi', 'Hasil', 'Kenapa Tidak Sesuai', 'Pcs Balik', 'Pcs Rusak', 'Pcs Masuk Stok', 'Detail per SKU',
     'Alasan', 'Catatan', 'Dicatat Oleh', 'Divalidasi Oleh', 'Waktu Validasi (WIB)', 'Nilai Retur'];
-  ws.columns = [18, 14, 24, 22, 22, 12, 18, 30, 9, 18, 14, 26, 10, 10, 12, 44, 34, 30, 18, 18, 18, 18].map((width) => ({ width }));
+  ws.columns = [18, 14, 24, 22, 22, 12, 18, 30, 9, 30, 18, 14, 26, 10, 10, 12, 44, 34, 30, 18, 18, 18, 18].map((width) => ({ width }));
   const NILAI_COL = HEAD.length; // kolom terakhir
   const NILAI_LETTER = ws.getColumn(NILAI_COL).letter;
   const head = ws.addRow(HEAD);
@@ -235,7 +239,7 @@ router.get('/export', requireAuth, requireRole('admin', 'cs'), async (req, res) 
   const count = { menunggu: 0, sesuai: 0, tidak_sesuai: 0 };
   let totalNilai = 0;
   for (const o of all) {
-    const nilai = o.is_affiliate ? 0 : estimasi.estimateOrder(o, potongan).estimasi;
+    const nilai = o.is_affiliate ? 0 : estimasi.returValue(o, estimasi.estimateOrder(o, potongan));
     const kondisi = normKondisi(o.retur_kondisi);
     const validated = !!o.retur_validated_at;
     count[validated ? kondisi : 'menunggu'] += 1;
@@ -243,10 +247,11 @@ router.get('/export', requireAuth, requireRole('admin', 'cs'), async (req, res) 
     const orderTs = o.waktu_pesanan_at || o.imported_at;
     const det = validated && Array.isArray(o.retur_items) ? o.retur_items : null;
     const sum = (k) => (det ? det.reduce((s, it) => s + (Number(it[k]) || 0), 0) : null);
-    const detText = det ? det.map((it) => `${it.sku}: balik ${it.qty_balik}/${it.qty_pesan}${it.qty_rusak ? `, rusak ${it.qty_rusak}` : ''}`).join('; ') : '';
+    const diretur = isReturSebagian(o) ? returItemsWithPilihan(o).filter((it) => it.qty_retur > 0).map((it) => `${it.sku} x${it.qty_retur}`).join(', ') + ' (sebagian)' : 'Semua';
+    const detText = det ? det.map((it) => `${it.sku}: balik ${it.qty_balik}/${it.qty_retur ?? it.qty_pesan}${it.qty_rusak ? `, rusak ${it.qty_rusak}` : ''}`).join('; ') : '';
     const row = ws.addRow([
       wibDateTime(o.retur_at), orderTs ? wibDate(orderTs) : '', o.no_pesanan, o.no_resi || '', o.toko || '', o.platform || '', o.opsi_pengiriman || '',
-      o.sku || '', parseInt(String(o.jumlah || '').trim(), 10) || null,
+      o.sku || '', parseInt(String(o.jumlah || '').trim(), 10) || null, diretur,
       validated ? 'Sudah divalidasi' : 'Menunggu validasi',
       !validated ? '' : kondisi === 'tidak_sesuai' ? 'Tidak sesuai' : 'Sesuai (stok masuk)',
       validated && kondisi === 'tidak_sesuai' ? o.retur_masalah || '' : '', sum('qty_balik'), sum('qty_rusak'), det ? sum('qty_balik') - sum('qty_rusak') : null, detText,
@@ -255,7 +260,7 @@ router.get('/export', requireAuth, requireRole('admin', 'cs'), async (req, res) 
     row.getCell(NILAI_COL).numFmt = RP;
     row.eachCell({ includeEmpty: true }, (c) => { c.font = { name: 'Calibri', size: 11 }; });
     const tint = !validated ? 'FFFFF2CC' : kondisi === 'tidak_sesuai' ? 'FFFDE2E1' : null; // kuning = menunggu, merah muda = tidak sesuai
-    if (tint) [10, 11].forEach((c) => { row.getCell(c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: tint } }; });
+    if (tint) [11, 12].forEach((c) => { row.getCell(c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: tint } }; });
   }
   if (all.length) {
     const last = all.length + 1;
@@ -303,8 +308,36 @@ router.patch('/:id', requireAuth, requireRole('admin', 'cs'), async (req, res) =
   res.json({ ok: true, ...data[0] });
 });
 
+// Pilih produk yang diretur (retur sebagian). Body: { items: [{ sku, qty }] } -- qty = pcs yang
+// diretur (0 = tidak diretur). Retur yang sudah divalidasi diubah lewat form Koreksi (validate).
+router.put('/:id/items', requireAuth, requireRole('admin', 'cs'), async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isInteger(id)) return res.status(400).json({ error: 'ID pesanan tidak valid' });
+  const { data: order, error } = await supabase.from('orders').select('*').eq('id', id).maybeSingle();
+  if (error) return res.status(500).json({ error: 'Gagal mencari pesanan' });
+  if (!order || !order.retur_at) return res.status(404).json({ error: 'Pesanan retur tidak ditemukan' });
+  if (order.retur_validated_at) return res.status(409).json({ error: 'Retur ini sudah divalidasi. Ubah produk yang diretur lewat tombol Koreksi.' });
+  const orderItems = returOrderItems(order);
+  if (!orderItems.length) return res.status(400).json({ error: 'SKU pesanan ini tidak terbaca, jadi tidak bisa dipilih per produk.' });
+  const input = new Map((Array.isArray((req.body || {}).items) ? req.body.items : []).map((it) => [String((it && it.sku) || '').trim().toUpperCase(), it || {}]));
+  const items = orderItems.map((it) => {
+    const n = parseInt((input.get(it.sku) || {}).qty, 10);
+    return { sku: it.sku, qty_pesan: it.qty, qty_retur: Math.max(0, Math.min(it.qty, Number.isFinite(n) ? n : 0)) };
+  });
+  if (!items.some((it) => it.qty_retur > 0)) return res.status(400).json({ error: 'Pilih minimal 1 produk yang diretur. Kalau salah scan, pakai tombol Batalkan.' });
+  const { error: updErr } = await supabase.from('orders').update({ retur_items: items }).eq('id', id).is('retur_validated_at', null);
+  if (updErr) return res.status(500).json({ error: isDetailColErr(updErr) ? DETAIL_MISSING_MSG.replace('Detail validasi (pcs balik/rusak & kenapa tidak sesuai)', 'Pilihan produk yang diretur') : 'Gagal menyimpan produk yang diretur: ' + updErr.message });
+  const sebagian = items.some((it) => it.qty_retur < it.qty_pesan);
+  const cfg = await estimasi.loadConfig();
+  const potongan = cfg.potongan !== null ? cfg.potongan : AF_DEFAULT_POTONGAN_PERSEN;
+  const updated = { ...order, retur_items: items };
+  const nilai = order.is_affiliate ? 0 : estimasi.returValue(updated, estimasi.estimateOrder(updated, potongan));
+  res.json({ ok: true, no_pesanan: order.no_pesanan, items, sebagian, nilai, message: sebagian ? 'Disimpan: retur sebagian.' : 'Disimpan: semua produk diretur.' });
+});
+
 // Validasi retur oleh admin/CS, dengan detail per SKU.
-// Body: { items: [{ sku, balik, rusak }], masalah, catatan }
+// Body: { items: [{ sku, retur, balik, rusak }], masalah, catatan }
+//   retur = pcs yang diretur pembeli (retur sebagian; bawaan = pilihan tersimpan / semua).
 //   balik = pcs yang benar-benar diterima kembali (0..qty pesanan), rusak = dari yang balik, berapa
 //   yang rusak / tidak layak jual. Masuk Inventory = balik - rusak.
 //   Semua balik & tidak ada rusak -> SESUAI. Selain itu TIDAK SESUAI dan `masalah` wajib diisi.
@@ -318,7 +351,7 @@ router.post('/:id/validate', requireAuth, requireRole('admin', 'cs'), async (req
   if (!order || !order.retur_at) return res.status(404).json({ error: 'Pesanan retur tidak ditemukan' });
 
   const body = req.body || {};
-  const orderItems = returOrderItems(order);
+  const orderItems = returItemsWithPilihan(order);
   const int = (v, def) => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : def; };
   const clamp = (n, max) => Math.max(0, Math.min(max, n));
   const input = new Map((Array.isArray(body.items) ? body.items : []).map((it) => [String((it && it.sku) || '').trim().toUpperCase(), it || {}]));
@@ -326,12 +359,15 @@ router.post('/:id/validate', requireAuth, requireRole('admin', 'cs'), async (req
   const legacyTidak = legacy && normKondisi(body.kondisi ?? order.retur_kondisi) === 'tidak_sesuai';
   const items = orderItems.map((it) => {
     const inp = input.get(it.sku) || {};
-    const balik = legacy ? (legacyTidak ? 0 : it.qty) : clamp(int(inp.balik, it.qty), it.qty);
-    return { sku: it.sku, qty_pesan: it.qty, qty_balik: balik, qty_rusak: legacy ? 0 : clamp(int(inp.rusak, 0), balik) };
+    const retur = legacy ? it.qty_retur : clamp(int(inp.retur, it.qty_retur), it.qty);
+    const balik = legacy ? (legacyTidak ? 0 : retur) : clamp(int(inp.balik, retur), retur);
+    return { sku: it.sku, qty_pesan: it.qty, qty_retur: retur, qty_balik: balik, qty_rusak: legacy ? 0 : clamp(int(inp.rusak, 0), balik) };
   });
+  if (items.length && !items.some((it) => it.qty_retur > 0)) return res.status(400).json({ error: 'Minimal 1 produk harus diretur. Kalau salah scan, pakai tombol Batalkan.' });
   // Pesanan tanpa SKU yang terbaca: tidak ada yang bisa dihitung, pakai pilihan kondisi apa adanya.
+  // Sesuai = semua yang DIRETUR balik lengkap & tidak ada yang rusak.
   const kondisi = items.length
-    ? (items.every((it) => it.qty_balik === it.qty_pesan && !it.qty_rusak) ? 'sesuai' : 'tidak_sesuai')
+    ? (items.every((it) => it.qty_balik === it.qty_retur && !it.qty_rusak) ? 'sesuai' : 'tidak_sesuai')
     : normKondisi(body.kondisi ?? order.retur_kondisi);
   const masalah = kondisi === 'tidak_sesuai' ? text(body.masalah, 80) : '';
   if (kondisi === 'tidak_sesuai' && !masalah && !legacy) return res.status(400).json({ error: 'Pilih dulu kenapa retur ini tidak sesuai.' });

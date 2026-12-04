@@ -1,9 +1,9 @@
 const express = require('express');
 const supabase = require('../supabase');
 const { requireAuth, requireRole } = require('../auth');
-const { splitSkuQty } = require('../skuHelpers');
+const { splitSkuQty, cleanSku } = require('../skuHelpers');
 const { lineValue, splitBundleSku, AF_DEFAULT_POTONGAN_PERSEN, SKU_PRICE_EXACT, PKT50_PRICE_BY_SIZE } = require('../skuPrices');
-const { RETUR_COLS, returReady, normKondisi } = require('../returHelpers');
+const { returCols, normKondisi, returQtyMap, isReturSebagian } = require('../returHelpers');
 
 const router = express.Router();
 
@@ -215,6 +215,37 @@ function estimateOrder(order, potonganPersen) {
   return { estimasi: Math.round(total * (1 - potongan / 100)), bruto: Math.round(total), potongan, qty, sumber: 'harga_sku', sku_tanpa_harga: unknown, sku_acuan: acuan };
 }
 
+// Nilai retur sebuah pesanan (bagian dari e.estimasi yang TIDAK jadi penghasilan).
+//   - bukan retur -> 0
+//   - retur semua produk (atau pilihan belum diisi) -> e.estimasi penuh
+//   - retur sebagian -> e.estimasi x porsi produk yang diretur. Porsinya dihitung dari harga per SKU
+//     (price list / Konfigurasi); kalau ada SKU yang belum punya harga, dihitung dari jumlah pcs.
+function returValue(o, e) {
+  if (!o.retur_at) return 0;
+  const pick = returQtyMap(o);
+  if (!pick) return e.estimasi;
+  const items = parseItems(o);
+  if (!items.length) return e.estimasi;
+  const per = new Map(); // SKU satuan -> { qty, val }
+  let priced = true;
+  for (const it of items) {
+    const key = cleanSku(it.sku).toUpperCase();
+    const v = itemValue(it);
+    if (!v) priced = false;
+    const cur = per.get(key) || { qty: 0, val: 0 };
+    cur.qty += it.qty; cur.val += v ? v.total : 0;
+    per.set(key, cur);
+  }
+  let all = 0, ret = 0;
+  for (const [key, p] of per) {
+    const w = priced ? p.val : p.qty;
+    const share = p.qty > 0 ? Math.min(p.qty, pick.get(key) || 0) / p.qty : 0;
+    all += w; ret += w * share;
+  }
+  if (all <= 0) return e.estimasi;
+  return Math.round(e.estimasi * (ret / all));
+}
+
 // Waktu yang dipakai buat nentuin tanggal sebuah pesanan di Estimasi: waktu pesanan dibuat,
 // cadangannya waktu import.
 function orderTime(o) {
@@ -235,7 +266,7 @@ const SELECT_COLS = 'no_pesanan, sku, jumlah, subtotal_pesanan, pelepasan_dana, 
 const SELECT_COLS_LIST = SELECT_COLS + ', cs_input_done';
 const isCsColErr = (err) => /cs_input_done/i.test(String((err && err.message) || ''));
 // Kolom retur ikut diambil kalau migration-retur.sql sudah dijalankan (kalau belum: tidak ada retur).
-const withRetur = (cols, ok) => (ok ? cols + ', ' + RETUR_COLS : cols);
+const withRetur = (cols, rc) => (rc ? cols + ', ' + rc : cols);
 
 function baseQuery(range, cols = SELECT_COLS) {
   return supabase
@@ -269,7 +300,7 @@ router.get('/summary', requireAuth, requireRole('admin', 'cs'), async (req, res)
   try { range = getRange(req); } catch (e) { return res.status(400).json({ error: e.message }); }
 
   const potongan = getPotongan(req, await loadConfig());
-  const cols = withRetur(SELECT_COLS, await returReady());
+  const cols = withRetur(SELECT_COLS, await returCols());
   const days = new Map(); // 'YYYY-MM-DD' -> { orders, qty, estimasi, retur, retur_nilai }
   let totalOrders = 0, totalQty = 0, totalEstimasi = 0, ordersTanpaHarga = 0, totalRetur = 0, totalReturNilai = 0;
   const skuTanpaHarga = new Set();
@@ -282,9 +313,10 @@ router.get('/summary', requireAuth, requireRole('admin', 'cs'), async (req, res)
       const day = orderDayStr(orderTime(o));
       const d = days.get(day) || { orders: 0, qty: 0, estimasi: 0, retur: 0, retur_nilai: 0 };
       const retur = !!o.retur_at;
-      const income = retur ? 0 : e.estimasi; // retur = tidak jadi penghasilan
+      const rv = returValue(o, e);
+      const income = e.estimasi - rv; // produk yang diretur = tidak jadi penghasilan
       d.orders += 1; d.qty += e.qty; d.estimasi += income;
-      if (retur) { d.retur += 1; d.retur_nilai += e.estimasi; totalRetur += 1; totalReturNilai += e.estimasi; }
+      if (retur) { d.retur += 1; d.retur_nilai += rv; totalRetur += 1; totalReturNilai += rv; }
       days.set(day, d);
       totalOrders += 1; totalQty += e.qty; totalEstimasi += income;
       if (e.sku_tanpa_harga.length) { ordersTanpaHarga += 1; e.sku_tanpa_harga.forEach((s) => skuTanpaHarga.add(s)); }
@@ -339,7 +371,7 @@ router.get('/orders', requireAuth, requireRole('admin', 'cs'), async (req, res) 
     .or(inRangeFilter(range));
 
   let csReady = true;
-  const returOk = await returReady();
+  const returOk = await returCols();
   let [{ count, error: cErr }, { data, error }] = await Promise.all([countQ, baseQuery(range, withRetur(SELECT_COLS_LIST, returOk)).range(fromIdx, fromIdx + limit - 1)]);
   if (error && isCsColErr(error)) {
     csReady = false; // migration belum dijalankan -> tampilkan daftar tanpa status input CS
@@ -349,15 +381,17 @@ router.get('/orders', requireAuth, requireRole('admin', 'cs'), async (req, res) 
 
   const orders = (data || []).map((o) => {
     const e = estimateOrder(o, potongan);
+    const rv = returValue(o, e);
     return {
       no_pesanan: o.no_pesanan,
       toko: tokoName(o),
       sku: o.sku || '',
       sku_split: splitLabel(parseItems(o)),
       jumlah: e.qty,
-      estimasi: o.retur_at ? 0 : e.estimasi,
+      estimasi: e.estimasi - rv,
       retur: !!o.retur_at,
-      retur_nilai: o.retur_at ? e.estimasi : 0,
+      retur_sebagian: !!o.retur_at && rv < e.estimasi,
+      retur_nilai: rv,
       retur_kondisi: o.retur_at ? normKondisi(o.retur_kondisi) : null,
       retur_alasan: o.retur_alasan || null,
       sumber: e.sumber,
@@ -370,7 +404,7 @@ router.get('/orders', requireAuth, requireRole('admin', 'cs'), async (req, res) 
     };
   });
 
-  res.json({ orders, page, limit, total: count || 0, total_pages: Math.max(1, Math.ceil((count || 0) / limit)), cs_input_ready: csReady, retur_ready: returOk });
+  res.json({ orders, page, limit, total: count || 0, total_pages: Math.max(1, Math.ceil((count || 0) / limit)), cs_input_ready: csReady, retur_ready: !!returOk });
 });
 
 // ---- Konfigurasi: potongan advance shipment & harga per SKU ----
@@ -490,7 +524,7 @@ router.get('/export', requireAuth, requireRole('admin', 'cs'), async (req, res) 
   const sort = ['toko', 'terlama', 'terbaru'].includes(req.query.sort) ? req.query.sort : 'toko';
 
   const all = [];
-  const returOk = await returReady();
+  const returOk = await returCols();
   let csCols = true;
   let cols = withRetur(SELECT_COLS_LIST, returOk);
   for (let off = 0; off < MAX_ROWS; off += PAGE_SIZE) {
@@ -538,12 +572,17 @@ router.get('/export', requireAuth, requireRole('admin', 'cs'), async (req, res) 
     const rows = skuItems.length ? skuItems : [{ sku: '', qty: null }];
     const d = perDay.get(day) || { orders: 0, lines: 0, qty: 0, total: 0, income: 0, retur: 0, returAmount: 0 };
     const retur = !!o.retur_at;
+    const rv = returValue(o, e);
     d.orders += 1;
+    d.income += e.estimasi - rv;
     if (retur) {
       d.retur += 1;
-      d.returAmount += e.estimasi;
-      returRows.push({ day, returDay: wibDateStr(o.retur_at), no: o.no_pesanan, toko: tokoName(o) || '-', sku: splitLabel(skuItems) || o.sku || '', qty: e.qty, kondisi: normKondisi(o.retur_kondisi) === 'tidak_sesuai' ? 'Tidak sesuai' : 'Sesuai', alasan: o.retur_alasan || '', amount: e.estimasi });
-    } else d.income += e.estimasi;
+      d.returAmount += rv;
+      const pick = isReturSebagian(o) ? returQtyMap(o) : null;
+      const returSku = pick ? [...pick].filter(([, q]) => q > 0).map(([k, q]) => `${k} x${q}`).join(', ') + ' (retur sebagian)' : '';
+      const returQty = pick ? [...pick.values()].reduce((a, b) => a + b, 0) : e.qty;
+      returRows.push({ day, returDay: wibDateStr(o.retur_at), no: o.no_pesanan, toko: tokoName(o) || '-', sku: returSku || splitLabel(skuItems) || o.sku || '', qty: returQty, kondisi: normKondisi(o.retur_kondisi) === 'tidak_sesuai' ? 'Tidak sesuai' : 'Sesuai', alasan: o.retur_alasan || '', amount: rv });
+    }
     // Harga satuan: kalau pesanan punya total harga (subtotal_pesanan) -> total / jumlah barang
     // (rata-rata kalau pesanannya multi-SKU, karena harga per SKU gak disimpen); kalau gak ada
     // (advance fulfilment) -> harga dari tabel SKU (skuPrices.js), kosong kalau SKU belum terdaftar.
@@ -566,9 +605,9 @@ router.get('/export', requireAuth, requireRole('admin', 'cs'), async (req, res) 
         qty: it.qty,
         price,
         lineTotal,
-        income: idx === 0 ? (retur ? 0 : e.estimasi) : null,
+        income: idx === 0 ? e.estimasi - rv : null,
         retur,
-        returAmount: retur && idx === 0 ? e.estimasi : null,
+        returAmount: retur && idx === 0 ? rv : null,
       });
       d.lines += 1;
       d.qty += it.qty || 0;
@@ -688,3 +727,4 @@ module.exports = router;
 module.exports.estimateOrder = estimateOrder;
 module.exports.parseMoney = parseMoney;
 module.exports.loadConfig = loadConfig;
+module.exports.returValue = returValue;
