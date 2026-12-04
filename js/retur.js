@@ -8,7 +8,8 @@
   let alasanList = [];
   let masalahList = [];
   const rowsById = new Map(); // baris yang lagi tampil -> bahan form validasi
-  let valRow = null; // retur yang lagi dibuka di form validasi
+  let valRow = null; // retur yang lagi dibuka di form validasi / pilih produk
+  let valMode = 'validasi'; // 'validasi' | 'pilih' (pilih produk yang diretur = retur sebagian)
   const $ = (id) => document.getElementById(id);
   const say = (msg, type) => { if (typeof toast === 'function') toast(msg, type || 'info'); };
 
@@ -47,6 +48,14 @@
     else window.location.href = '/dashboard.html?tab=' + name;
   };
 
+  // Ringkasan produk yang diretur (cuma ditampilkan kalau retur sebagian).
+  function diReturCell(r) {
+    if (!r.sebagian) return '';
+    const list = (r.items || []).filter((it) => it.qty_retur > 0).map((it) => `${estEsc(it.sku)} &times;${estNum(it.qty_retur)}`).join(', ');
+    return `<div class="retur-sebagian">Retur sebagian: ${list || '-'}</div>`;
+  }
+  const canPilih = (r) => !r.validated && (r.items || []).reduce((s, it) => s + (Number(it.qty) || 0), 0) > 1;
+
   async function loadRetur() {
     const seq = ++state.seq;
     const tbody = $('returTable');
@@ -79,12 +88,13 @@
           const validasi = r.validated
             ? `<span class="badge ${tidak ? 'badge-danger' : 'badge-ok'}">${tidak ? 'Tidak sesuai' : 'Sesuai'}</span>${tidak && r.retur_masalah ? `<div style="font-weight:600; margin-top:4px;">${estEsc(r.retur_masalah)}</div>` : ''}<div class="hint">${estEsc(r.retur_validated_by_name || '')}</div>`
             : '<span class="badge badge-warn">Menunggu</span>';
-          const aksi = `<button type="button" class="btn-outline${r.validated ? '' : ' btn-ya'}" data-id="${r.id}" onclick="openReturValidasi(this)">${r.validated ? 'Koreksi' : 'Validasi'}</button>`;
+          const aksi = `<button type="button" class="btn-outline${r.validated ? '' : ' btn-ya'}" data-id="${r.id}" onclick="openReturValidasi(this)">${r.validated ? 'Koreksi' : 'Validasi'}</button>`
+            + (canPilih(r) ? `<button type="button" class="btn-outline" data-id="${r.id}" data-mode="pilih" onclick="openReturValidasi(this)" title="Retur sebagian: pilih produk yang diretur">Pilih produk</button>` : '');
           return `<tr${r.validated ? '' : ' class="row-menunggu"'}>
             <td style="white-space:nowrap;">${estEsc(fmtTime(r.retur_at))}</td>
             <td>${estEsc(r.no_pesanan)}<div class="hint">${estEsc(r.no_resi || '-')}</div></td>
             <td>${estEsc(r.toko || '-')}</td>
-            <td>${typeof formatSkuChips === 'function' ? formatSkuChips(r.sku) : estEsc(r.sku)}</td>
+            <td>${typeof formatSkuChips === 'function' ? formatSkuChips(r.sku) : estEsc(r.sku)}${diReturCell(r)}</td>
             <td>${validasi}</td>
             <td>${detailCell(r)}</td>
             <td>${alasanSelect(r)}${r.retur_catatan ? `<div class="hint">${estEsc(r.retur_catatan)}</div>` : ''}</td>
@@ -99,6 +109,7 @@
       $('returPageInfo').textContent = data.total ? `${estNum(from)}–${estNum(to)} dari ${estNum(data.total)} retur` : '';
       $('returPrevBtn').disabled = state.page <= 1;
       $('returNextBtn').disabled = state.page >= state.totalPages;
+      return true;
     } catch (e) {
       if (seq !== state.seq) return;
       tbody.innerHTML = `<tr><td colspan="10" class="empty-state">${estEsc(e.message)}</td></tr>`;
@@ -111,10 +122,12 @@
     if (!r.retur_items || !r.retur_items.length) return '<span class="hint">tanpa rincian (validasi lama)</span>';
     let masuk = 0;
     const lines = r.retur_items.map((it) => {
-      const balik = Number(it.qty_balik) || 0, pesan = Number(it.qty_pesan) || 0, rusak = Number(it.qty_rusak) || 0;
+      const balik = Number(it.qty_balik) || 0, rusak = Number(it.qty_rusak) || 0;
+      const diretur = it.qty_retur !== undefined && it.qty_retur !== null ? Number(it.qty_retur) || 0 : Number(it.qty_pesan) || 0;
+      if (!diretur && !balik) return ''; // produk ini tidak diretur
       masuk += balik - rusak;
-      const beda = balik !== pesan || rusak > 0;
-      return `<div style="white-space:nowrap;${beda ? ' color:var(--danger);' : ''}"><b>${estEsc(it.sku)}</b> balik ${estNum(balik)}/${estNum(pesan)} pcs${rusak ? ` · rusak ${estNum(rusak)}` : ''}</div>`;
+      const beda = balik !== diretur || rusak > 0;
+      return `<div style="white-space:nowrap;${beda ? ' color:var(--danger);' : ''}"><b>${estEsc(it.sku)}</b> balik ${estNum(balik)}/${estNum(diretur)} pcs${rusak ? ` · rusak ${estNum(rusak)}` : ''}</div>`;
     }).join('');
     return `${lines}<div class="hint">masuk stok ${estNum(masuk)} pcs</div>`;
   }
@@ -192,7 +205,10 @@
       $('returCatatan').value = '';
       input.focus();
       state.page = 1;
-      loadRetur();
+      // Pesanan isi lebih dari 1 pcs: langsung tanya produk mana yang diretur (bisa sebagian).
+      const loaded = await loadRetur();
+      const row = loaded && data.order && rowsById.get(String(data.order.id));
+      if (row && canPilih(row)) window.openReturValidasi({ dataset: { id: String(row.id), mode: 'pilih' } });
     } catch (e) {
       msg.textContent = e.message || 'Gagal mencatat retur';
       say(e.message || 'Gagal mencatat retur', 'err');
@@ -206,33 +222,40 @@
   // Semua balik & tidak ada yang rusak = SESUAI; selain itu TIDAK SESUAI + wajib pilih kenapa.
   const valInputs = () => [...$('rvItems').querySelectorAll('tr[data-sku]')].map((tr) => ({
     tr, sku: tr.dataset.sku, pesan: Number(tr.dataset.pesan) || 0,
+    cek: tr.querySelector('[data-f="cek"]'), retur: tr.querySelector('[data-f="retur"]'),
     balik: tr.querySelector('[data-f="balik"]'), rusak: tr.querySelector('[data-f="rusak"]'),
   }));
+  // Pcs yang diretur di satu baris (0 kalau tidak dicentang).
+  const returOf = (x) => (x.cek.checked ? clampInt(x.retur.value, x.pesan) : 0);
   const clampInt = (v, max) => Math.max(0, Math.min(max, parseInt(v, 10) || 0));
 
   window.openReturValidasi = function (btn) {
     const r = rowsById.get(String(btn.dataset.id));
     if (!r) return;
     valRow = r;
+    valMode = btn.dataset.mode === 'pilih' ? 'pilih' : 'validasi';
+    $('returValOverlay').classList.toggle('mode-pilih', valMode === 'pilih');
     const saved = new Map((r.retur_items || []).map((it) => [String(it.sku).toUpperCase(), it]));
     const tidakLama = r.validated && r.retur_kondisi === 'tidak_sesuai'; // validasi lama tanpa rincian
-    $('rvTitle').textContent = r.validated ? 'Koreksi validasi retur' : 'Validasi retur';
+    $('rvTitle').textContent = valMode === 'pilih' ? 'Pilih produk yang diretur' : r.validated ? 'Koreksi validasi retur' : 'Validasi retur';
     $('rvSubtitle').textContent = `${r.no_pesanan} · ${r.no_resi || '-'}`;
     const numStyle = 'width:74px; margin:0; padding:6px 8px; text-align:center;';
     $('rvItems').innerHTML = (r.items || []).map((it) => {
       const s = saved.get(String(it.sku).toUpperCase());
-      const balik = s ? clampInt(s.qty_balik, it.qty) : tidakLama ? 0 : it.qty;
-      const rusak = s ? clampInt(s.qty_rusak, balik) : 0;
+      const retur = clampInt(it.qty_retur ?? it.qty, it.qty);
+      const balik = s && s.qty_balik !== undefined ? clampInt(s.qty_balik, retur) : tidakLama ? 0 : retur;
+      const rusak = s && s.qty_rusak !== undefined ? clampInt(s.qty_rusak, balik) : 0;
       return `<tr data-sku="${estEsc(it.sku)}" data-pesan="${it.qty}">
         <td><b>${estEsc(it.sku)}</b></td>
         <td style="text-align:center;">${estNum(it.qty)}</td>
-        <td style="text-align:center;"><input type="number" inputmode="numeric" min="0" max="${it.qty}" step="1" value="${balik}" data-f="balik" style="${numStyle}" oninput="returValRecalc()" aria-label="Pcs balik ${estEsc(it.sku)}"></td>
-        <td style="text-align:center;"><input type="number" inputmode="numeric" min="0" max="${it.qty}" step="1" value="${rusak}" data-f="rusak" style="${numStyle}" oninput="returValRecalc()" aria-label="Pcs rusak ${estEsc(it.sku)}"></td>
-        <td style="text-align:center;"><b data-f="masuk"></b></td>
+        <td style="text-align:center;"><span class="rv-retur-cell"><input type="checkbox" data-f="cek"${retur > 0 ? ' checked' : ''} onchange="returValToggle(this)" aria-label="Diretur ${estEsc(it.sku)}"><input type="number" inputmode="numeric" min="0" max="${it.qty}" step="1" value="${retur || it.qty}" data-f="retur" style="${numStyle}${retur > 0 ? '' : ' opacity:.4;'}" oninput="returValRecalc()"${retur > 0 ? '' : ' disabled'} aria-label="Pcs diretur ${estEsc(it.sku)}"></span></td>
+        <td class="rv-val" style="text-align:center;"><input type="number" inputmode="numeric" min="0" max="${retur}" step="1" value="${balik}" data-f="balik" style="${numStyle}" oninput="returValRecalc()" aria-label="Pcs balik ${estEsc(it.sku)}"></td>
+        <td class="rv-val" style="text-align:center;"><input type="number" inputmode="numeric" min="0" max="${retur}" step="1" value="${rusak}" data-f="rusak" style="${numStyle}" oninput="returValRecalc()" aria-label="Pcs rusak ${estEsc(it.sku)}"></td>
+        <td class="rv-val" style="text-align:center;"><b data-f="masuk"></b></td>
       </tr>`;
-    }).join('') || '<tr><td colspan="5" class="empty-state">SKU pesanan ini tidak terbaca.</td></tr>';
+    }).join('') || '<tr><td colspan="6" class="empty-state">SKU pesanan ini tidak terbaca.</td></tr>';
     const noItems = !(r.items || []).length;
-    $('rvKondisiWrap').style.display = noItems ? 'block' : 'none';
+    $('rvKondisiWrap').style.display = noItems && valMode !== 'pilih' ? 'block' : 'none';
     $('rvKondisi').value = r.retur_kondisi === 'tidak_sesuai' && r.validated ? 'tidak_sesuai' : 'sesuai';
     const cur = r.retur_masalah || '';
     const opts = !cur || masalahList.includes(cur) ? masalahList : [cur, ...masalahList];
@@ -240,6 +263,7 @@
     $('rvCatatan').value = r.retur_catatan || '';
     $('rvMsg').textContent = '';
     $('rvSubmitBtn').disabled = false;
+    $('rvSubmitBtn').textContent = valMode === 'pilih' ? 'Simpan produk diretur' : 'Simpan validasi';
     window.returValRecalc();
     $('returValOverlay').style.display = 'flex';
   };
@@ -250,27 +274,57 @@
   };
 
   window.returValPreset = function (mode) {
-    valInputs().forEach((x) => { x.balik.value = mode === 'semua' ? x.pesan : 0; x.rusak.value = 0; });
+    valInputs().forEach((x) => {
+      if (mode === 'retur-semua') { x.cek.checked = true; x.retur.value = x.pesan; x.retur.disabled = false; x.retur.style.opacity = ''; x.balik.value = x.pesan; return; }
+      x.balik.value = mode === 'semua' ? returOf(x) : 0; x.rusak.value = 0;
+    });
+    window.returValRecalc();
+  };
+
+  // Centang / hapus centang produk yang diretur.
+  window.returValToggle = function (cb) {
+    const x = valInputs().find((v) => v.cek === cb);
+    if (!x) return;
+    x.retur.disabled = !cb.checked;
+    x.retur.style.opacity = cb.checked ? '' : '.4';
+    if (cb.checked && !clampInt(x.retur.value, x.pesan)) x.retur.value = x.pesan;
+    x.balik.value = cb.checked ? clampInt(x.retur.value, x.pesan) : 0;
+    x.rusak.value = 0;
     window.returValRecalc();
   };
 
   // Hitung ulang "masuk stok" + hasil (Sesuai / Tidak sesuai) tiap angka diubah.
   window.returValRecalc = function () {
     const rows = valInputs();
-    let pesan = 0, balik = 0, rusak = 0;
+    let pesan = 0, diretur = 0, balik = 0, rusak = 0;
     rows.forEach((x) => {
-      const b = clampInt(x.balik.value, x.pesan);
+      if (x.cek.checked && x.retur.value !== '') {
+        const rt = clampInt(x.retur.value, x.pesan);
+        if (String(rt) !== x.retur.value) x.retur.value = rt;
+      }
+      const rt = returOf(x);
+      const b = clampInt(x.balik.value, rt);
       const ru = clampInt(x.rusak.value, b);
       // Angka di luar batas langsung dirapikan (kecuali kotak yang lagi dikosongkan buat diketik ulang).
       if (x.balik.value !== '' && String(b) !== x.balik.value) x.balik.value = b;
       if (x.rusak.value !== '' && String(ru) !== x.rusak.value) x.rusak.value = ru;
+      x.balik.max = rt;
       x.rusak.max = b;
+      x.balik.disabled = x.rusak.disabled = !rt;
+      x.tr.style.opacity = rt ? '' : '.55';
       x.tr.querySelector('[data-f="masuk"]').textContent = estNum(b - ru);
-      pesan += x.pesan; balik += b; rusak += ru;
+      pesan += x.pesan; diretur += rt; balik += b; rusak += ru;
     });
-    const sesuai = rows.length ? balik === pesan && rusak === 0 : $('rvKondisi').value === 'sesuai';
+    const sebagian = rows.length && diretur < pesan;
+    if (valMode === 'pilih') {
+      $('rvHasil').innerHTML = rows.length
+        ? `<span class="badge ${sebagian ? 'badge-warn' : 'badge-ok'}">${sebagian ? 'Retur sebagian' : 'Semua produk diretur'}</span> <span class="hint">Diretur ${estNum(diretur)} dari ${estNum(pesan)} pcs.</span>`
+        : '';
+      return true;
+    }
+    const sesuai = rows.length ? balik === diretur && rusak === 0 : $('rvKondisi').value === 'sesuai';
     $('rvMasalahWrap').style.display = sesuai ? 'none' : 'block';
-    const ringkas = rows.length ? `Balik ${estNum(balik)} dari ${estNum(pesan)} pcs${rusak ? `, rusak ${estNum(rusak)} pcs` : ''} — masuk stok ${estNum(balik - rusak)} pcs.` : '';
+    const ringkas = rows.length ? `${sebagian ? `Retur sebagian (${estNum(diretur)} dari ${estNum(pesan)} pcs). ` : ''}Balik ${estNum(balik)} dari ${estNum(diretur)} pcs yang diretur${rusak ? `, rusak ${estNum(rusak)} pcs` : ''} — masuk stok ${estNum(balik - rusak)} pcs.` : '';
     $('rvHasil').innerHTML = `<span class="badge ${sesuai ? 'badge-ok' : 'badge-danger'}">Hasil: ${sesuai ? 'Sesuai' : 'Tidak sesuai'}</span> <span class="hint">${ringkas}</span>`;
     return sesuai;
   };
@@ -280,10 +334,27 @@
     const sesuai = window.returValRecalc();
     const masalah = $('rvMasalah').value;
     const msg = $('rvMsg');
+    const rowsNow = valInputs();
+    if (rowsNow.length && !rowsNow.some((x) => returOf(x) > 0)) { msg.textContent = 'Centang minimal 1 produk yang diretur. Kalau salah scan, pakai tombol Batalkan.'; return; }
+    if (valMode === 'pilih') {
+      const btnP = $('rvSubmitBtn');
+      btnP.disabled = true;
+      msg.textContent = '';
+      try {
+        const data = await api('/retur/' + valRow.id + '/items', { method: 'PUT', body: JSON.stringify({ items: rowsNow.map((x) => ({ sku: x.sku, qty: returOf(x) })) }) });
+        say(`${data.no_pesanan}: ${data.message}`, 'ok');
+        window.closeReturValidasi();
+        loadRetur();
+      } catch (e) {
+        msg.textContent = e.message || 'Gagal menyimpan produk yang diretur';
+        btnP.disabled = false;
+      }
+      return;
+    }
     if (!sesuai && !masalah) { msg.textContent = 'Pilih dulu kenapa retur ini tidak sesuai.'; $('rvMasalah').focus(); return; }
     const rows = valInputs();
     const body = {
-      items: rows.map((x) => { const b = clampInt(x.balik.value, x.pesan); return { sku: x.sku, balik: b, rusak: clampInt(x.rusak.value, b) }; }),
+      items: rows.map((x) => { const rt = returOf(x); const b = clampInt(x.balik.value, rt); return { sku: x.sku, retur: rt, balik: b, rusak: clampInt(x.rusak.value, b) }; }),
       masalah: sesuai ? '' : masalah,
       catatan: $('rvCatatan').value,
     };
