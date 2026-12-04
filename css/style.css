@@ -2014,3 +2014,10 @@ tr.order-row.row-critical > td:first-child { box-shadow: inset 3px 0 0 var(--dan
 
 /* v9: ikon logo biru polos di semua ukuran layar (login HP, topbar) */
 .brand .brand-mark { background: var(--primary); color: #fff; box-shadow: none; border-radius: 9px; }
+
+/* Retur sebagian: form yang sama dipakai buat "Pilih produk" (cuma kolom Diretur) & validasi. */
+#returValOverlay.mode-pilih .rv-val { display: none !important; }
+#returValOverlay:not(.mode-pilih) .rv-pilih-only { display: none !important; }
+.rv-retur-cell { display: inline-flex; align-items: center; gap: 6px; }
+.rv-retur-cell input[type="checkbox"] { width: 18px; height: 18px; margin: 0; }
+.retur-sebagian { margin-top: 4px; font-size: 12px; color: var(--warn); font-weight: 600; }
