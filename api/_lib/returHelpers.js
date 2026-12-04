@@ -29,6 +29,33 @@ function returOrderItems(order) {
   return [...totals].map(([sku, qty]) => ({ sku, qty }));
 }
 
+// ---------- Retur sebagian ----------
+// Di marketplace pembeli bisa meretur SEBAGIAN isi pesanan. Pilihan CS ("produk yang diretur")
+// disimpan di retur_items sebagai qty_retur per SKU (tidak butuh kolom baru):
+//   sebelum validasi: [{ sku, qty_pesan, qty_retur }]
+//   sesudah validasi: [{ sku, qty_pesan, qty_retur, qty_balik, qty_rusak }]
+// Data lama / belum dipilih (tanpa qty_retur) = SEMUA produk diretur.
+function returQtyMap(order) {
+  const saved = Array.isArray(order && order.retur_items) ? order.retur_items : [];
+  const m = new Map();
+  for (const it of saved) {
+    if (it && it.qty_retur !== undefined && it.qty_retur !== null) m.set(String(it.sku || '').trim().toUpperCase(), Math.max(0, parseInt(it.qty_retur, 10) || 0));
+  }
+  return m.size ? m : null; // null = semua diretur
+}
+
+// Isi pesanan per SKU + berapa pcs yang diretur: [{ sku, qty, qty_retur }].
+function returItemsWithPilihan(order) {
+  const pick = returQtyMap(order);
+  return returOrderItems(order).map((it) => ({ ...it, qty_retur: pick ? Math.min(it.qty, pick.get(it.sku) || 0) : it.qty }));
+}
+
+// true kalau cuma sebagian isi pesanan yang diretur.
+function isReturSebagian(order) {
+  if (!returQtyMap(order)) return false;
+  return returItemsWithPilihan(order).some((it) => it.qty_retur < it.qty);
+}
+
 const RETUR_ALASAN = ['Gagal kirim / alamat tidak ditemukan', 'Pembeli menolak / tidak di tempat', 'Pembeli ajukan pengembalian', 'Barang rusak / cacat', 'Salah kirim barang', 'Lainnya'];
 
 // Cek sekali apakah kolom retur sudah ada. Hasil "sudah ada" diingat selama function hidup;
@@ -41,18 +68,32 @@ async function returReady() {
   ready = { ok: !error, at: Date.now() };
   return ready.ok;
 }
+// Kolom retur_items (detail per SKU, termasuk pilihan retur sebagian) sudah ada?
+let detailReady = { ok: false, at: 0 };
+async function returDetailReady() {
+  if (detailReady.ok) return true;
+  if (Date.now() - detailReady.at < 30000) return false;
+  const { error } = await supabase.from('orders').select('retur_items').limit(1);
+  detailReady = { ok: !error, at: Date.now() };
+  return detailReady.ok;
+}
+// Kolom retur yang diambil Estimasi (retur_items cuma kalau kolomnya sudah ada).
+async function returCols() {
+  if (!(await returReady())) return null;
+  return (await returDetailReady()) ? RETUR_COLS + ', retur_items' : RETUR_COLS;
+}
 
 // Samakan stok retur pesanan ini di Inventory dengan targetnya:
 //   dir = -1          -> target 0 (batalkan semua stok retur yang sempat masuk)
-//   dir = 1           -> target = qty pesanan penuh, atau
+//   dir = 1           -> target = qty yang diretur (semua, atau pilihan retur sebagian), atau
 //   dir = 1 + targets -> target per SKU dari Map(SKU -> pcs yang masuk stok), mis. balik sebagian.
 // Aman dipanggil berulang / dikoreksi: selisihnya dihitung dari stock_log (source 'retur' /
 // 'retur_batal') pesanan ini, jadi cuma BEDANYA yang ditambah / ditarik. TIDAK pernah throw.
 async function adjustStockForRetur(order, userId, dir, targets) {
   const out = { restocked: [], skus_not_registered: [] };
   try {
-    for (const { sku: key, qty } of returOrderItems(order)) {
-      const target = dir < 0 ? 0 : targets ? Math.max(0, Math.min(qty, Number(targets.get(key)) || 0)) : qty;
+    for (const { sku: key, qty, qty_retur: qtyRetur } of returItemsWithPilihan(order)) {
+      const target = dir < 0 ? 0 : targets ? Math.max(0, Math.min(qty, Number(targets.get(key)) || 0)) : qtyRetur;
       const pattern = key.replace(/[\\%_]/g, (c) => '\\' + c);
       const { data: cands, error: pErr } = await supabase.from('products').select('id, sku, stock_qty').ilike('sku', pattern).order('id');
       if (pErr) return { ...out, error: 'Gagal membaca produk: ' + pErr.message };
@@ -83,4 +124,4 @@ async function adjustStockForRetur(order, userId, dir, targets) {
   return out;
 }
 
-module.exports = { RETUR_COLS, RETUR_MISSING_MSG, VALIDASI_MISSING_MSG, DETAIL_MISSING_MSG, RETUR_ALASAN, RETUR_MASALAH, isReturColErr, isValidasiColErr, isDetailColErr, normKondisi, returReady, returOrderItems, adjustStockForRetur };
+module.exports = { RETUR_COLS, RETUR_MISSING_MSG, VALIDASI_MISSING_MSG, DETAIL_MISSING_MSG, RETUR_ALASAN, RETUR_MASALAH, isReturColErr, isValidasiColErr, isDetailColErr, normKondisi, returReady, returDetailReady, returCols, returOrderItems, returQtyMap, returItemsWithPilihan, isReturSebagian, adjustStockForRetur };
