@@ -482,7 +482,7 @@
 
     <div class="card" id="estExportCard">
       <div class="card-title">Export Estimasi ke Excel</div>
-      <p class="hint" style="margin:0 0 12px;">Pilih rentang tanggal pesanan sendiri (bebas dari periode yang lagi tampil di atas). Di file Excel, tiap hari otomatis dipisah jadi sheet sendiri (contoh: <b>2026-11-21</b>, <b>2026-11-20</b>), plus sheet <b>Orders</b> (semua), <b>Daily Summary</b>, dan <b>Retur</b> (daftar pesanan retur + nilainya). Baris pesanan retur ditandai merah dan penghasilannya otomatis Rp0.</p>
+      <p class="hint" style="margin:0 0 12px;">Pilih rentang tanggal pesanan sendiri (bebas dari periode yang lagi tampil di atas). Di file Excel, tiap hari otomatis dipisah jadi sheet sendiri (contoh: <b>2026-11-21</b>, <b>2026-11-20</b>), plus sheet <b>Orders</b> (semua), <b>Daily Summary</b>, dan <b>Retur</b> (barang retur yang <b>divalidasi CS</b> di rentang tanggal ini, apa pun tanggal pesanannya). Baris pesanan retur ditandai merah dan penghasilannya dipotong di tanggal pesanannya.</p>
       <label>Rentang tanggal export</label>
       <div class="cal-popup-wrap">
         <button type="button" class="date-range-trigger" id="estExportRangeTrigger" onclick="toggleCalPopup('estexport')">

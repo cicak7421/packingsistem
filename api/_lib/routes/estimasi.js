@@ -3,7 +3,7 @@ const supabase = require('../supabase');
 const { requireAuth, requireRole } = require('../auth');
 const { splitSkuQty, cleanSku } = require('../skuHelpers');
 const { lineValue, splitBundleSku, AF_DEFAULT_POTONGAN_PERSEN, SKU_PRICE_EXACT, PKT50_PRICE_BY_SIZE } = require('../skuPrices');
-const { returCols, normKondisi, returQtyMap, isReturSebagian } = require('../returHelpers');
+const { returCols, normKondisi, returQtyMap } = require('../returHelpers');
 
 const router = express.Router();
 
@@ -491,7 +491,7 @@ const EXPORT_HEAD = [
   'Status 状态', 'Retur Amount 退货金额',
 ];
 const RETUR_HEAD = [
-  'Order Date 日期', 'Retur Date 退货日期', 'Order No. 订单号', 'Store 商店', 'SKU 商品编码', 'Quantity 数量',
+  'Order Date 日期', 'Validated Date 验收日期', 'Order No. 订单号', 'Store 商店', 'SKU 商品编码', 'Quantity 数量',
   'Condition 状况', 'Reason 原因', 'Retur Amount 退货金额',
 ];
 const SUMMARY_HEAD = [
@@ -499,6 +499,40 @@ const SUMMARY_HEAD = [
   'Total GMV', 'Shopee Estimated Order Income 预计订单收入合计',
   'Retur Orders 退货订单数', 'Retur Amount 退货金额',
 ];
+// Retur yang divalidasi CS di rentang [from, to] (tanggal validasi WIB) -> baris sheet "Retur".
+// SKU & Quantity = barang yang benar-benar KEMBALI (hasil validasi), Retur Amount = nilai produk
+// yang diretur (sama dengan potongan penghasilan di tanggal pesanannya).
+async function validatedReturRows(range, potongan) {
+  const rows = [];
+  const a = wibStartUTC(range.from), b = wibStartUTC(addDays(range.to, 1));
+  for (let off = 0; off < MAX_ROWS; off += PAGE_SIZE) {
+    const { data, error } = await supabase.from('orders').select('*').not('retur_at', 'is', null)
+      .gte('retur_validated_at', a).lt('retur_validated_at', b)
+      .order('retur_validated_at', { ascending: true }).order('id', { ascending: true }).range(off, off + PAGE_SIZE - 1);
+    if (error) { rows.error = error.message; return rows; }
+    for (const o of data || []) {
+      const e = estimateOrder(o, potongan);
+      const det = Array.isArray(o.retur_items) && o.retur_items.some((it) => it && it.qty_balik !== undefined) ? o.retur_items : null;
+      let sku, qty;
+      if (det) {
+        const back = det.filter((it) => Number(it.qty_balik) > 0);
+        sku = back.map((it) => `${it.sku} x${it.qty_balik}${Number(it.qty_rusak) ? ` (rusak ${it.qty_rusak})` : ''}`).join(', ') || 'Tidak ada barang kembali';
+        qty = back.reduce((s, it) => s + (Number(it.qty_balik) || 0), 0);
+      } else {
+        sku = splitLabel(parseItems(o)) || o.sku || '';
+        qty = e.qty;
+      }
+      rows.push({
+        day: orderTime(o) ? orderDayStr(orderTime(o)) : '-', returDay: wibDateStr(o.retur_validated_at), no: o.no_pesanan, toko: tokoName(o) || '-',
+        sku, qty, kondisi: normKondisi(o.retur_kondisi) === 'tidak_sesuai' ? `Tidak sesuai${o.retur_masalah ? ': ' + o.retur_masalah : ''}` : 'Sesuai',
+        alasan: o.retur_alasan || '', amount: o.is_affiliate ? 0 : returValue(o, e),
+      });
+    }
+    if (!data || data.length < PAGE_SIZE) break;
+  }
+  return rows;
+}
+
 const EXPORT_MAX_RANGE_DAYS = 31; // sama kayak menu Export Data
 const RP_FMT = '"Rp" #,##0;[Red]-"Rp" #,##0';
 
@@ -565,7 +599,6 @@ router.get('/export', requireAuth, requireRole('admin', 'cs'), async (req, res) 
   // Pecah jadi baris per SKU.
   const lines = [];
   const perDay = new Map(); // tanggal -> { orders, lines, qty, total, income, retur, returAmount }
-  const returRows = []; // daftar pesanan retur buat sheet "Retur"
   for (const { o, e } of items) {
     const day = orderTime(o) ? orderDayStr(orderTime(o)) : '-';
     const skuItems = parseItems(o);
@@ -578,10 +611,6 @@ router.get('/export', requireAuth, requireRole('admin', 'cs'), async (req, res) 
     if (retur) {
       d.retur += 1;
       d.returAmount += rv;
-      const pick = isReturSebagian(o) ? returQtyMap(o) : null;
-      const returSku = pick ? [...pick].filter(([, q]) => q > 0).map(([k, q]) => `${k} x${q}`).join(', ') + ' (retur sebagian)' : '';
-      const returQty = pick ? [...pick.values()].reduce((a, b) => a + b, 0) : e.qty;
-      returRows.push({ day, returDay: wibDateStr(o.retur_at), no: o.no_pesanan, toko: tokoName(o) || '-', sku: returSku || splitLabel(skuItems) || o.sku || '', qty: returQty, kondisi: normKondisi(o.retur_kondisi) === 'tidak_sesuai' ? 'Tidak sesuai' : 'Sesuai', alasan: o.retur_alasan || '', amount: rv });
     }
     // Harga satuan: kalau pesanan punya total harga (subtotal_pesanan) -> total / jumlah barang
     // (rata-rata kalau pesanannya multi-SKU, karena harga per SKU gak disimpen); kalau gak ada
@@ -616,6 +645,10 @@ router.get('/export', requireAuth, requireRole('admin', 'cs'), async (req, res) 
     perDay.set(day, d);
   }
   const days = [...perDay.keys()].sort();
+
+  // Sheet "Retur" = barang retur yang DIVALIDASI CS di rentang tanggal export (tanggal validasi WIB),
+  // apa pun tanggal pesanannya. Potongan penghasilannya tetap di tanggal pesanan (sheet harian di atas).
+  const returRows = await validatedReturRows(range, potongan);
 
   const ExcelJS = require('exceljs'); // lazy: lumayan berat, cuma dibutuhkan waktu export
   const wb = new ExcelJS.Workbook();
@@ -697,7 +730,7 @@ router.get('/export', requireAuth, requireRole('admin', 'cs'), async (req, res) 
   const rs = wb.addWorksheet('Retur');
   rs.columns = [14, 14, 24, 24, 34, 12, 20, 34, 22].map((width) => ({ width }));
   styleHeader(rs.addRow(RETUR_HEAD), 'FFC00000', 46);
-  returRows.sort((a, b) => (a.returDay < b.returDay ? -1 : a.returDay > b.returDay ? 1 : 0));
+  if (returRows.error) returRows.push({ day: '', returDay: '', no: 'Gagal mengambil data retur: ' + returRows.error, toko: '', sku: '', qty: 0, kondisi: '', alasan: '', amount: 0 });
   for (const r of returRows) {
     const row = rs.addRow([r.day, r.returDay, r.no, r.toko, r.sku, r.qty, r.kondisi, r.alasan, r.amount]);
     row.getCell(6).numFmt = '#,##0';
@@ -711,7 +744,7 @@ router.get('/export', requireAuth, requireRole('admin', 'cs'), async (req, res) 
     tot.eachCell({ includeEmpty: true }, (c) => { c.font = { name: 'Calibri', size: 11, bold: true }; c.border = { top: { style: 'thin' } }; });
     rs.autoFilter = { from: 'A1', to: { row: last, column: 9 } };
   } else {
-    rs.addRow(['Tidak ada pesanan retur di periode ini.']);
+    rs.addRow(['Tidak ada retur yang divalidasi CS di periode ini.']);
   }
   rs.views = [{ state: 'frozen', ySplit: 1 }];
 
