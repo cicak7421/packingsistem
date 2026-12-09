@@ -117,10 +117,10 @@
     </div>
     <div class="card">
       <div class="card-title">Advance Fulfilment <span class="hint">PDF batch resi</span></div>
-      <p class="hint" style="margin-bottom:12px;">Upload PDF batch resi Advance Fulfilment (satu halaman = satu resi). No. pesanan, no. resi, SKU, alamat, penerima, dan pengirim dibaca otomatis dari resi. Harga diisi "-" karena gak ada di resi. Hasil bacaan dicek dulu sebelum disimpan.</p>
+      <p class="hint" style="margin-bottom:12px;">Upload PDF batch resi Advance Fulfilment (satu halaman = satu resi). No. pesanan, no. resi, SKU, alamat, penerima, dan pengirim dibaca otomatis dari resi. Harga diisi "-" karena gak ada di resi. Pilih file lalu klik <b>Import Sekarang</b>: resi langsung dibaca dan disimpan sekali jalan.</p>
       <label for="afFileInput">File batch resi (.pdf)</label>
       <input type="file" id="afFileInput" accept=".pdf,application/pdf">
-      <button class="btn" id="afReadBtn" onclick="afReadPdf()">Baca Resi</button>
+      <button class="btn" id="afReadBtn" onclick="afReadPdf()">Import Sekarang</button>
       <div id="afResult"></div>
     </div>
     <div class="card">
@@ -674,7 +674,7 @@
 </div>
 
 <script src="js/afParser.js?v=870cb50f"></script>
-<script src="js/dashboard.js?v=e8c87cb1"></script>
+<script src="js/dashboard.js?v=98b85f59"></script>
 <script src="js/retur.js?v=9a523a86"></script>
 <script src="js/liveSync.js?v=5d8e7efb"></script>
 </body>

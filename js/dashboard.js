@@ -992,7 +992,8 @@ async function doImport() {
 // request ~4,5MB sedangkan satu halaman resi ~55KB, jadi batch besar gak akan muat kalau
 // di-upload. Yang dikirim ke server cuma hasil bacaan (JSON kecil) -- lihat route
 // POST /import/advance-fulfilment di api/_lib/routes/import.js.
-let afParsed = null; // hasil bacaan terakhir, nunggu dikonfirmasi lewat tombol Simpan
+let afParsed = null; // hasil bacaan terakhir (langsung disimpan, tanpa langkah konfirmasi)
+let afNotesHtml = ''; // catatan bacaan (halaman gagal / dobel / peringatan) ditampilkan bareng hasil simpan
 let afPdfJsPromise = null;
 
 // pdf.js di-host sendiri (js/vendor/pdfjs) dan baru dimuat pas pertama kali dipakai,
@@ -1016,6 +1017,7 @@ function afLoadPdfJs() {
 
 function afReset() {
   afParsed = null;
+  afNotesHtml = '';
   document.getElementById('afResult').innerHTML = '';
   document.getElementById('afFileInput').value = '';
 }
@@ -1024,6 +1026,22 @@ function afSkuChips(items) {
   return `<div class="sku-chip-list">${items.map((i) =>
     `<span class="sku-chip">${escapeHtmlShell(i.sku)} <span class="sku-chip-qty">&times;${i.qty}</span></span>`
   ).join('')}</div>`;
+}
+
+// Catatan hasil bacaan PDF (halaman gagal, halaman dobel, peringatan) -> HTML.
+function afNotes(parsed) {
+  let html = '';
+  if (parsed.gagal.length) {
+    html += `<div class="error-msg" style="margin-top:12px;"><b>${parsed.gagal.length} halaman gak bisa dibaca (dilewati):</b><br>${parsed.gagal.slice(0, 20).map((g) => `Halaman ${g.page}: ${escapeHtmlShell(g.reason)}`).join('<br>')}${parsed.gagal.length > 20 ? '<br>...' : ''}</div>`;
+  }
+  const notes = [];
+  if (parsed.duplikat_di_file.length) notes.push(`${parsed.duplikat_di_file.length} halaman dobel (No. Pesanan & resi sama) — dipakai sekali saja.`);
+  for (const w of parsed.peringatan.slice(0, 20)) notes.push(escapeHtmlShell(w));
+  if (parsed.peringatan.length > 20) notes.push('...');
+  if (notes.length) {
+    html += `<div class="result-box result-warn" style="padding:12px 16px; text-align:left; margin-top:12px;"><div class="sub" style="color:var(--warn);">${notes.join('<br>')}</div></div>`;
+  }
+  return html;
 }
 
 function afRenderPreview(parsed) {
@@ -1097,7 +1115,15 @@ async function afReadPdf() {
       resultEl.innerHTML = `<div class="empty-state">Membaca halaman ${p} dari ${total}...</div>`;
     });
     afParsed = parsed;
-    afRenderPreview(parsed);
+    afNotesHtml = afNotes(parsed);
+    if (!parsed.orders.length) {
+      afRenderPreview(parsed); // gak ada resi terbaca -> tampilkan pesan + catatan
+    } else {
+      // Sekali klik: hasil bacaan langsung disimpan (tanpa tombol Simpan terpisah).
+      btn.textContent = 'Menyimpan...';
+      resultEl.innerHTML = `<div class="empty-state">${parsed.orders.length} resi terbaca dari ${parsed.total_halaman} halaman. Menyimpan...</div>`;
+      await afSave();
+    }
   } catch (e) {
     let msg = e && e.message ? e.message : 'Gagal membaca file';
     if (e && e.name === 'PasswordException') msg = 'PDF ini dikunci dengan password, jadi gak bisa dibaca.';
@@ -1106,7 +1132,7 @@ async function afReadPdf() {
   } finally {
     if (pdfDoc) { try { await pdfDoc.destroy(); } catch (e) { /* abaikan */ } }
     btn.disabled = false;
-    btn.textContent = 'Baca Resi';
+    btn.textContent = 'Import Sekarang';
   }
 }
 
@@ -1142,13 +1168,17 @@ async function afSave() {
       <div class="icon">✅</div>
       <div class="msg">Import Advance Fulfilment berhasil</div>
       <div class="sub">${data.inserted} pesanan diimport &middot; ${data.pesanan_baru} pesanan baru${duplikatInfo}</div>
+      <div class="sub">${afParsed.orders.length} resi terbaca dari ${afParsed.total_halaman} halaman PDF. Harga diisi "-".</div>
       ${ditolakInfo}${gagalInfo}
-    </div>`;
+    </div>${afNotesHtml}`;
     afParsed = null;
+    afNotesHtml = '';
     document.getElementById('afFileInput').value = '';
     invalidateShippingSummaryCache();
   } catch (e) {
     if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = `Simpan ${afParsed.orders.length} Pesanan`; }
+    // Gagal simpan (mis. koneksi putus): tampilkan hasil bacaan + tombol Simpan buat coba lagi.
+    if (!saveBtn) afRenderPreview(afParsed);
     resultEl.querySelectorAll('.af-save-error').forEach((n) => n.remove());
     const box = document.createElement('div');
     box.className = 'error-msg af-save-error';
