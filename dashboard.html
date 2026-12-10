@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#ffffff">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <script>(function(){try{var t=localStorage.getItem("flowmua_theme_v2");if(!t)t="light";if(t==="dark")document.documentElement.setAttribute("data-theme","dark")}catch(e){}})()</script>
-<link rel="stylesheet" href="css/style.css?v=a5683755">
+<link rel="stylesheet" href="css/style.css?v=2b18e517">
 <!-- Font dimuat NON-blocking (tampilan langsung muncul pakai font sistem, lalu ganti mulus begitu font siap) -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"></noscript>
@@ -18,9 +18,9 @@
 <div id="appShell"></div>
 <script>(function(){var errs=[];addEventListener('error',function(e){var t=e.target;errs.push(t&&t.src?'Gagal memuat '+t.src.split('?')[0].replace(location.origin,''):(e.message||'error'));},true);addEventListener('unhandledrejection',function(e){errs.push(String(e.reason&&e.reason.message||e.reason));});setTimeout(function(){var s=document.getElementById('appShell');if(!s||s.firstElementChild)return;var b=document.createElement('div');b.style.cssText='position:fixed;inset:0;z-index:9999;background:#fff;display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,sans-serif';b.innerHTML='<div style="max-width:420px;text-align:center"><h2 style="margin:0 0 8px">Halaman gagal dimuat</h2><p style="color:#555;margin:0 0 14px">Coba muat ulang. Kalau tetap kosong, reset sesi lalu login lagi.</p><pre id="wdErr" style="text-align:left;background:#f4f4f6;padding:10px;border-radius:8px;font-size:12px;white-space:pre-wrap;max-height:120px;overflow:auto"></pre><button id="wdReload" style="padding:10px 16px;margin:4px;border:0;border-radius:8px;background:#1b2ab4;color:#fff;cursor:pointer">Muat ulang</button><button id="wdReset" style="padding:10px 16px;margin:4px;border:1px solid #ccc;border-radius:8px;background:#fff;cursor:pointer">Reset sesi &amp; login ulang</button></div>';document.body.appendChild(b);document.getElementById('wdErr').textContent=errs.length?errs.slice(0,5).join('\n'):'(tidak ada error tercatat)';document.getElementById('wdReload').onclick=function(){location.reload();};document.getElementById('wdReset').onclick=function(){try{localStorage.clear();}catch(e){}try{sessionStorage.clear();}catch(e){}location.href='/login.html';};},4000);})();</script>
 
-<script src="js/api.js?v=8346391d"></script>
+<script src="js/api.js?v=326b59e2"></script>
 <script src="js/ui.js?v=20a598de"></script>
-<script>renderAppShell((function(){var t=new URLSearchParams(location.search).get('tab');return ['import','kirim-pesanan','cek-status','export','performance','affiliate','estimasi','konfigurasi','users'].indexOf(t)>-1?t:'dashboard'})());</script>
+<script>renderAppShell((function(){var t=new URLSearchParams(location.search).get('tab');return ['import','kirim-pesanan','cek-status','export','performance','affiliate','estimasi','konfigurasi','retur','todo','users'].indexOf(t)>-1?t:'dashboard'})());</script>
 
 <div class="container-wide">
 
@@ -582,6 +582,54 @@
     </div>
   </div>
 
+  <div id="panel-todo" style="display:none;">
+    <h1 class="page-title">To-Do CS</h1>
+    <p class="page-subtitle">Tugas yang dioper antar CS: paket hilang, komplain, follow up, dan lainnya. Cuma bisa dilihat akun <b>CS</b> dan <b>admin</b>. Centang kalau sudah beres, tulis catatan biar CS berikutnya tahu sampai mana, dan oper ke CS lain kalau perlu dilanjutkan.</p>
+
+    <div id="todoNotice"></div>
+
+    <div class="stat-row stat-row-4">
+      <div class="stat-card stat-card-click" onclick="setTodoFilter('open')"><div class="stat-value" id="todoCountOpen">-</div><div class="stat-label">Belum selesai</div></div>
+      <div class="stat-card stat-card-click" onclick="setTodoFilter('mine')"><div class="stat-value" id="todoCountMine" style="color:var(--primary);">-</div><div class="stat-label">Dioper ke saya</div></div>
+      <div class="stat-card stat-card-click" onclick="setTodoFilter('penting')"><div class="stat-value" id="todoCountPenting" style="color:var(--danger);">-</div><div class="stat-label">Penting</div></div>
+      <div class="stat-card stat-card-click" onclick="setTodoFilter('done')"><div class="stat-value" id="todoCountDone" style="color:var(--ok);">-</div><div class="stat-label">Selesai hari ini</div></div>
+    </div>
+
+    <div class="card todo-add">
+      <div class="card-title">Tambah tugas</div>
+      <input id="todoJudul" type="text" maxlength="160" placeholder="Contoh: Paket SPX resi SPXID123 hilang, minta klaim ke kurir" onkeydown="if(event.key==='Enter'){event.preventDefault(); submitTodo();}">
+      <div class="todo-add-grid">
+        <div><label for="todoKategori">Kategori</label><select id="todoKategori"></select></div>
+        <div><label for="todoAssign">Oper ke</label><select id="todoAssign"></select></div>
+        <div><label for="todoNoPesanan">No. Pesanan / Resi <span class="hint">(opsional)</span></label><input id="todoNoPesanan" type="text" maxlength="60" placeholder="Opsional"></div>
+        <div><label>Prioritas</label>
+          <div class="todo-seg" id="todoPrioritas">
+            <button type="button" class="active" data-v="normal" onclick="pickTodoPrioritas(this)">Normal</button>
+            <button type="button" data-v="penting" onclick="pickTodoPrioritas(this)">Penting</button>
+          </div>
+        </div>
+      </div>
+      <textarea id="todoCatatan" rows="2" maxlength="1000" placeholder="Catatan (opsional): kronologi, sudah dihubungi lewat chat, dll."></textarea>
+      <div class="todo-add-actions">
+        <span class="hint" id="todoMsg"></span>
+        <button type="button" class="btn" id="todoSubmitBtn" style="width:auto; margin:0;" onclick="submitTodo()">+ Tambah Tugas</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="todo-toolbar">
+        <div class="todo-tabs" id="todoTabs">
+          <button type="button" data-f="open" class="active" onclick="setTodoFilter('open')">Belum selesai</button>
+          <button type="button" data-f="mine" onclick="setTodoFilter('mine')">Untuk saya</button>
+          <button type="button" data-f="penting" onclick="setTodoFilter('penting')">Penting</button>
+          <button type="button" data-f="done" onclick="setTodoFilter('done')">Selesai</button>
+        </div>
+        <input type="text" id="todoSearch" class="search-input" placeholder="Cari tugas, No. Pesanan, catatan..." oninput="onTodoSearch()">
+      </div>
+      <div id="todoList"><div class="empty-state">Memuat tugas...</div></div>
+    </div>
+  </div>
+
   <div id="panel-users" style="display:none;">
     <h1 class="page-title">Kelola Akun</h1>
     <p class="page-subtitle">Tambah, nonaktifkan, atau atur akses akun tim.</p>
@@ -674,7 +722,8 @@
 </div>
 
 <script src="js/afParser.js?v=870cb50f"></script>
-<script src="js/dashboard.js?v=98b85f59"></script>
+<script src="js/dashboard.js?v=0d9e514a"></script>
+<script src="js/todo.js?v=ddd94e3a"></script>
 <script src="js/retur.js?v=9a523a86"></script>
 <script src="js/liveSync.js?v=5d8e7efb"></script>
 </body>

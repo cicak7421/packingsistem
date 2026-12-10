@@ -1,5 +1,5 @@
 const user = requireLogin(['admin', 'cs']);
-let PANEL_TABS = ['dashboard', 'import', 'cek-status', 'export', 'performance', 'affiliate', 'estimasi', 'konfigurasi', 'retur'];
+let PANEL_TABS = ['dashboard', 'import', 'cek-status', 'export', 'performance', 'affiliate', 'estimasi', 'konfigurasi', 'retur', 'todo'];
 if (user && user.role === 'admin') PANEL_TABS.push('kirim-pesanan', 'users');
 
 // ---------- Dashboard state (harus dideklarasi sebelum showPanel() dipanggil di bawah) ----------
@@ -103,7 +103,7 @@ function getTabFromUrl() {
 
 function showPanel(name) {
   if ((name === 'users' || name === 'kirim-pesanan') && user.role !== 'admin') name = 'dashboard';
-  ['dashboard', 'import', 'kirim-pesanan', 'cek-status', 'export', 'performance', 'affiliate', 'estimasi', 'konfigurasi', 'retur', 'users'].forEach((t) => {
+  ['dashboard', 'import', 'kirim-pesanan', 'cek-status', 'export', 'performance', 'affiliate', 'estimasi', 'konfigurasi', 'retur', 'todo', 'users'].forEach((t) => {
     const el = document.getElementById('panel-' + t);
     if (el) el.style.display = t === name ? 'block' : 'none';
   });
@@ -117,6 +117,7 @@ function showPanel(name) {
   if (name === 'estimasi') initEstimasi();
   if (name === 'konfigurasi') loadKonfigurasi();
   if (name === 'retur' && typeof initRetur === 'function') initRetur(); // js/retur.js
+  if (name === 'todo' && typeof initTodo === 'function') initTodo(); // js/todo.js
   if (name === 'kirim-pesanan') populatePackerSelect('kirimPesananPackerSelect');
 }
 
