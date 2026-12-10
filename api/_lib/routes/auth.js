@@ -52,7 +52,7 @@ router.post('/login', async (req, res) => {
     res.json({ token, user: payload });
   } catch (e) {
     console.error('login fatal error:', e);
-    res.status(500).json({ error: 'Terjadi kesalahan di server saat login' });
+    res.status(500).json({ error: 'Gagal login karena kesalahan server. Coba lagi.' });
   }
 });
 
@@ -92,7 +92,7 @@ router.post('/change-password', requireAuth, async (req, res) => {
 
   const hash = bcrypt.hashSync(new_password, 10);
   const { error: updErr } = await supabase.from('users').update({ password_hash: hash }).eq('id', user.id);
-  if (updErr) return res.status(500).json({ error: 'Gagal update password' });
+  if (updErr) return res.status(500).json({ error: 'Gagal mengubah password' });
 
   res.json({ ok: true });
 });

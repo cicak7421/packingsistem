@@ -361,7 +361,7 @@ function applyDashboardSummary(summary, status) {
   const lateHours = summary.thresholds ? summary.thresholds.late_hours : 24;
   document.getElementById('telatStatLabelHint').textContent = `(>${lateHours} jam)`;
   document.getElementById('lateBanner').innerHTML = summary.late_count && status !== 'telat'
-    ? `<div class="late-banner" onclick="setDashboardStatus('telat')">${summary.late_count} paket TELAT kirim (lewat ${lateHours} jam)${summary.critical_count ? ` — ${summary.critical_count} kritis` : ''}. Klik untuk lihat daftarnya.</div>`
+    ? `<div class="late-banner" onclick="setDashboardStatus('telat')">${summary.late_count} paket terlambat dikirim (lebih dari ${lateHours} jam)${summary.critical_count ? `, ${summary.critical_count} kritis` : ''}. Klik untuk melihat daftarnya.</div>`
     : '';
 }
 
@@ -429,11 +429,11 @@ async function loadDashboard(page = 1, opts = {}) {
     const titleEl = document.getElementById('ordersCardTitle');
     document.getElementById('courierChips').parentElement.style.display = status === 'telat' ? 'none' : '';
     titleEl.innerHTML = status === 'telat'
-      ? 'Paket telat kirim <span class="hint">(paling lama di atas — merah = telat, merah tua = kritis)</span>'
+      ? 'Paket terlambat dikirim <span class="hint">(terlama di atas. Merah: terlambat, merah tua: kritis)</span>'
       : status === 'sudah_packing'
       ? 'Pesanan sudah packing <span class="hint">(urut waktu packing terbaru)</span>'
       : status === 'dikirim'
-        ? `Pesanan sudah dikirim tanggal ${formatWIBDateLabel(dikirimDate)} <span class="hint">(urut waktu dikirim terbaru — ganti tanggal lewat filter di atas tabel)</span>`
+        ? `Pesanan sudah dikirim tanggal ${formatWIBDateLabel(dikirimDate)} <span class="hint">(urut waktu dikirim terbaru. Ganti tanggal melalui filter di atas tabel)</span>`
         : 'Pesanan belum packing <span class="hint">(urut pesanan terlama)</span>';
 
     const list = await listPromise;
@@ -453,7 +453,7 @@ async function loadDashboard(page = 1, opts = {}) {
           : '<td></td>')
         : '';
       return `<tr class="order-row ${lateRowClass(o)}" onclick="openOrderDetail(${o.id})">${cb}${columns.map((c) => `<td>${c.render(o, '')}</td>`).join('')}</tr>`;
-    }).join('') || `<tr><td colspan="${columns.length + (bulkEnabled ? 1 : 0)}" class="empty-state">${searchQuery ? 'Tidak ada pesanan yang cocok dengan pencarian.' : (status === 'telat' ? 'Tidak ada paket telat 🎉' : status === 'belum_packing' ? 'Semua sudah packing 🎉' : status === 'dikirim' ? `Belum ada pesanan yang ditandai dikirim tanggal ${formatWIBDateLabel(dikirimDate)}.` : 'Belum ada pesanan yang di-packing.')}</td></tr>`;
+    }).join('') || `<tr><td colspan="${columns.length + (bulkEnabled ? 1 : 0)}" class="empty-state">${searchQuery ? 'Tidak ada pesanan yang cocok dengan pencarian.' : (status === 'telat' ? 'Tidak ada paket terlambat.' : status === 'belum_packing' ? 'Semua pesanan sudah di-packing.' : status === 'dikirim' ? `Belum ada pesanan yang ditandai dikirim tanggal ${formatWIBDateLabel(dikirimDate)}.` : 'Belum ada pesanan yang di-packing.')}</td></tr>`;
 
     setOrdersLoading(false);
     renderDashboardPagination(list.total || 0);
@@ -529,9 +529,9 @@ async function bulkKirimSelected() {
   const ids = [...dashboardSelectedIds];
   if (!ids.length) return;
   const confirmed = confirm(
-    `Yakin mau tandai ${ids.length} pesanan sebagai "Sudah Packing" + "Sudah Dikirim" secara manual?\n\n` +
-    `Ini BYPASS proses scan barcode -- cuma dipakai kalau paket-paketnya beneran udah fisik dikirim tapi ` +
-    `kelewat/lupa discan. Jangan dipakai kalau belum yakin semuanya sudah keluar.`
+    `Tandai ${ids.length} pesanan sebagai "Sudah Packing" dan "Sudah Dikirim" secara manual?\n\n` +
+    `Tindakan ini melewati proses scan barcode. Gunakan hanya jika paket sudah benar-benar dikirim ` +
+    `tetapi terlewat discan. Jangan gunakan jika belum yakin semua paket sudah keluar.`
   );
   if (!confirmed) return;
 
@@ -539,8 +539,8 @@ async function bulkKirimSelected() {
     const r = await api('/orders/bulk-kirim', { method: 'POST', body: JSON.stringify({ ids }) });
     clearOrderSelection();
     let msg = `${r.updated} pesanan berhasil ditandai dikirim.`;
-    if (r.skipped) msg += `\n${r.skipped} pesanan dilewati (sudah dikirim / tidak ditemukan).`;
-    if (r.stock_errors) msg += `\nPerhatian: potong stok otomatis gagal untuk ${r.stock_errors} pesanan -- cek menu Inventory.`;
+    if (r.skipped) msg += `\n${r.skipped} pesanan dilewati (sudah dikirim atau tidak ditemukan).`;
+    if (r.stock_errors) msg += `\nPerhatian: potong stok otomatis gagal untuk ${r.stock_errors} pesanan. Periksa menu Inventory.`;
     alert(msg);
     loadDashboard(dashboardPage);
   } catch (e) {
@@ -555,12 +555,12 @@ async function bulkDeleteSelected() {
   const ids = [...dashboardSelectedIds];
   if (!ids.length) return;
   if (!confirm(
-    `Yakin mau HAPUS PERMANEN ${ids.length} pesanan yang dipilih?\n\n` +
-    `Data pesanan (dan riwayat scan-nya) hilang total dari sistem dan TIDAK BISA dikembalikan.`
+    `Hapus permanen ${ids.length} pesanan yang dipilih?\n\n` +
+    `Data pesanan beserta riwayat scan akan terhapus dari sistem dan tidak bisa dikembalikan.`
   )) return;
   const typed = prompt(`Ketik HAPUS untuk menghapus ${ids.length} pesanan:`);
   if (typed === null || typed.trim().toUpperCase() !== 'HAPUS') {
-    if (typed !== null) alert('Dibatalkan: kata konfirmasi tidak cocok.');
+    if (typed !== null) alert('Penghapusan dibatalkan. Kata konfirmasi tidak cocok.');
     return;
   }
   try {
@@ -680,7 +680,7 @@ function renderDashboardPagination(total) {
   const totalPages = Math.max(1, Math.ceil(total / DASHBOARD_PAGE_LIMIT));
   if (dashboardPage > totalPages) { dashboardPage = totalPages; }
 
-  const statusLabel = dashboardStatus === 'telat' ? 'telat kirim' : dashboardStatus === 'sudah_packing' ? 'sudah packing' : dashboardStatus === 'dikirim' ? 'sudah dikirim' : 'belum packing';
+  const statusLabel = dashboardStatus === 'telat' ? 'terlambat dikirim' : dashboardStatus === 'sudah_packing' ? 'sudah packing' : dashboardStatus === 'dikirim' ? 'sudah dikirim' : 'belum packing';
   document.getElementById('pendingPageInfo').textContent =
     total === 0 ? '' : `Halaman ${dashboardPage} dari ${totalPages} (${total} pesanan ${statusLabel})`;
 
@@ -727,7 +727,7 @@ function stockInfoHtml(d) {
       </div>`).join('')}</div>`);
   }
   if (d.not_deducted.length) {
-    out.push(`<div class="stock-note stock-note-warn"><b>Stok tidak terpotong:</b> ${d.not_deducted.map(escapeHtmlShell).join(', ')}<br>SKU belum terdaftar di Inventory, atau potong stok gagal. Cek Inventory dan sesuaikan stok manual kalau perlu.</div>`);
+    out.push(`<div class="stock-note stock-note-warn"><b>Stok tidak terpotong:</b> ${d.not_deducted.map(escapeHtmlShell).join(', ')}<br>SKU belum terdaftar di Inventory atau pemotongan stok gagal. Periksa Inventory dan sesuaikan stok secara manual bila perlu.</div>`);
   }
   if (!out.length) out.push('<span class="hint">Belum ada catatan potong stok untuk pesanan ini.</span>');
   return out.join('');
@@ -811,7 +811,7 @@ function openOrderDetail(id) {
     `).join('')}
     <div class="modal-actions">
       <a class="btn-outline" style="display:inline-flex; align-items:center; text-decoration:none; justify-content:center;" href="/cek-pesanan.html?q=${encodeURIComponent(o.no_resi || o.no_pesanan)}">Cek &amp; Validasi</a>
-      <button class="btn-outline" onclick="goToTrackingFor('${(o.no_resi || o.no_pesanan).replace(/'/g, "\\'")}')">Lacak Pengiriman &rarr;</button>
+      <button class="btn-outline" onclick="goToTrackingFor('${(o.no_resi || o.no_pesanan).replace(/'/g, "\\'")}')">Lacak Pengiriman</button>
       ${bypassKirimButtonHtml(o)}
     </div>
     ${deleteOrderButtonHtml(o)}
@@ -856,12 +856,12 @@ async function deleteOrder(id) {
   // ini beda kasus sama "salah import kolom kosong", jadi lebih rawan kalau kehapus gak sengaja.
   const sudahDiproses = o && (o.status_packing === 'sudah_packing' || (o.status_resi && o.status_resi !== 'belum_dikirim'));
   const warningExtra = sudahDiproses
-    ? '\n\n⚠️ PERHATIAN: pesanan ini SUDAH di-packing/dikirim. Yakin mau tetap dihapus?'
+    ? '\n\nPerhatian: pesanan ini sudah di-packing atau dikirim. Tetap hapus?'
     : '';
   const confirmed = confirm(
-    `Yakin mau HAPUS PERMANEN pesanan ${label}?\n\n` +
-    `Data pesanan ini (dan riwayat scan-nya) akan hilang total dari sistem dan TIDAK BISA dikembalikan. ` +
-    `Cuma dipakai buat bersihin baris hasil salah import.${warningExtra}`
+    `Hapus permanen pesanan ${label}?\n\n` +
+    `Data pesanan ini beserta riwayat scan akan terhapus dari sistem dan tidak bisa dikembalikan. ` +
+    `Gunakan hanya untuk membersihkan data hasil salah import.${warningExtra}`
   );
   if (!confirmed) return;
 
@@ -892,9 +892,9 @@ async function bypassKirimOrder(id) {
   const o = dashboardOrdersById[id];
   const label = o ? (o.no_pesanan || id) : id;
   const confirmed = confirm(
-    `Yakin mau tandai pesanan ${label} sebagai "Sudah Packing" + "Sudah Dikirim" secara manual?\n\n` +
-    `Ini BYPASS proses scan barcode -- cuma dipakai kalau paketnya beneran udah fisik dikirim tapi ` +
-    `kelewat/lupa discan. Jangan dipakai kalau belum yakin paketnya sudah keluar.`
+    `Tandai pesanan ${label} sebagai "Sudah Packing" dan "Sudah Dikirim" secara manual?\n\n` +
+    `Tindakan ini melewati proses scan barcode. Gunakan hanya jika paket sudah benar-benar dikirim ` +
+    `tetapi terlewat discan. Jangan gunakan jika belum yakin paket sudah keluar.`
   );
   if (!confirmed) return;
 
@@ -938,7 +938,7 @@ async function doImport() {
   const fileInput = document.getElementById('fileInput');
   const resultEl = document.getElementById('importResult');
   if (!fileInput.files[0]) {
-    resultEl.innerHTML = '<div class="error-msg">Pilih file dulu</div>';
+    resultEl.innerHTML = '<div class="error-msg">Pilih file terlebih dahulu.</div>';
     return;
   }
   const timpaEl = document.getElementById('timpaCheck');
@@ -950,7 +950,7 @@ async function doImport() {
   resultEl.innerHTML = '<div class="empty-state">Mengimport...</div>';
   try {
     const data = await api('/import', { method: 'POST', body: formData });
-    const uniqueInfo = data.total_pesanan_unik ? ` &rarr; ${data.total_pesanan_unik} pesanan unik` : '';
+    const uniqueInfo = data.total_pesanan_unik ? `, ${data.total_pesanan_unik} pesanan unik` : '';
     const diperbaruiCount = data.pesanan_duplikat - (data.ditolak_sudah_diproses || 0);
     const duplikatInfo = data.pesanan_duplikat
       ? ` <span style="color:var(--warn);">(${data.pesanan_duplikat} duplikat${diperbaruiCount > 0 ? `, ${diperbaruiCount} data lama diperbarui` : ''})</span>`
@@ -963,18 +963,18 @@ async function doImport() {
     // api/_lib/routes/import.js. Ditampilin terpisah + daftar No. Pesanan-nya (dibatasi 50
     // pertama) biar admin bisa cek manual kalau memang perlu dikoreksi.
     const ditolakInfo = data.ditolak_sudah_diproses
-      ? `<div class="sub" style="color:var(--danger); margin-top:4px;">⚠️ ${data.ditolak_sudah_diproses} pesanan DITOLAK (sudah packing/dikirim sebelumnya, data lama gak ditimpa): ${(data.ditolak_sudah_diproses_list || []).join(', ')}${data.ditolak_sudah_diproses > (data.ditolak_sudah_diproses_list || []).length ? ', ...' : ''}</div>`
+      ? `<div class="sub" style="color:var(--danger); margin-top:4px;">${data.ditolak_sudah_diproses} pesanan ditolak (sudah packing/dikirim sebelumnya, data lama tidak ditimpa): ${(data.ditolak_sudah_diproses_list || []).join(', ')}${data.ditolak_sudah_diproses > (data.ditolak_sudah_diproses_list || []).length ? ', ...' : ''}</div>`
       : '';
     // Mode timpa: pesanan yang sudah packing/dikirim lalu SKU/jumlahnya berubah -- stok sudah
     // terpotong pakai SKU lama, jadi admin perlu cek manual di modul Inventory.
     const timpaInfo = data.timpa
-      ? `<div class="sub" style="margin-top:4px;">♻️ Mode timpa: ${Math.max(0, data.pesanan_duplikat || 0)} pesanan lama ditimpa datanya.</div>`
+      ? `<div class="sub" style="margin-top:4px;">Mode timpa: ${Math.max(0, data.pesanan_duplikat || 0)} pesanan lama ditimpa datanya.</div>`
         + (data.ditimpa_sudah_diproses_berubah
-          ? `<div class="sub" style="color:var(--warn); margin-top:4px;">⚠️ ${data.ditimpa_sudah_diproses_berubah} pesanan sudah packing/dikirim dan SKU/jumlahnya berubah (stok sudah terpotong pakai data lama, cek Inventory kalau perlu): ${(data.ditimpa_sudah_diproses_berubah_list || []).join(', ')}${data.ditimpa_sudah_diproses_berubah > (data.ditimpa_sudah_diproses_berubah_list || []).length ? ', ...' : ''}</div>`
+          ? `<div class="sub" style="color:var(--warn); margin-top:4px;">${data.ditimpa_sudah_diproses_berubah} pesanan sudah packing/dikirim dan SKU/jumlahnya berubah (stok sudah terpotong berdasarkan data lama, periksa Inventory bila perlu): ${(data.ditimpa_sudah_diproses_berubah_list || []).join(', ')}${data.ditimpa_sudah_diproses_berubah > (data.ditimpa_sudah_diproses_berubah_list || []).length ? ', ...' : ''}</div>`
           : '')
       : '';
     resultEl.innerHTML = `<div class="result-box result-ok">
-      <div class="icon">✅</div>
+      <div class="icon">${statusIcon('ok')}</div>
       <div class="msg">Import berhasil</div>
       <div class="sub">${data.inserted} pesanan diimport dari ${data.total_rows} baris${uniqueInfo}${baruInfo}${data.skipped_baris_tanpa_no_pesanan ? ` (${data.skipped_baris_tanpa_no_pesanan} baris tanpa No. Pesanan dilewati)` : ''}</div>
       ${timpaInfo}
@@ -984,7 +984,7 @@ async function doImport() {
     if (timpaEl) timpaEl.checked = false;
     invalidateShippingSummaryCache();
   } catch (e) {
-    resultEl.innerHTML = `<div class="result-box result-danger"><div class="icon">⚠️</div><div class="msg">${e.message}</div></div>`;
+    resultEl.innerHTML = `<div class="result-box result-danger"><div class="icon">${statusIcon('warn')}</div><div class="msg">${e.message}</div></div>`;
   }
 }
 
@@ -1010,7 +1010,7 @@ function afLoadPdfJs() {
     }).catch((e) => {
       afPdfJsPromise = null;
       console.error(e);
-      throw new Error('Pembaca PDF gagal dimuat. Coba refresh halaman (Ctrl+F5).');
+      throw new Error('Pembaca PDF gagal dimuat. Muat ulang halaman (Ctrl+F5) lalu coba lagi.');
     });
   }
   return afPdfJsPromise;
@@ -1033,10 +1033,10 @@ function afSkuChips(items) {
 function afNotes(parsed) {
   let html = '';
   if (parsed.gagal.length) {
-    html += `<div class="error-msg" style="margin-top:12px;"><b>${parsed.gagal.length} halaman gak bisa dibaca (dilewati):</b><br>${parsed.gagal.slice(0, 20).map((g) => `Halaman ${g.page}: ${escapeHtmlShell(g.reason)}`).join('<br>')}${parsed.gagal.length > 20 ? '<br>...' : ''}</div>`;
+    html += `<div class="error-msg" style="margin-top:12px;"><b>${parsed.gagal.length} halaman tidak bisa dibaca (dilewati):</b><br>${parsed.gagal.slice(0, 20).map((g) => `Halaman ${g.page}: ${escapeHtmlShell(g.reason)}`).join('<br>')}${parsed.gagal.length > 20 ? '<br>...' : ''}</div>`;
   }
   const notes = [];
-  if (parsed.duplikat_di_file.length) notes.push(`${parsed.duplikat_di_file.length} halaman dobel (No. Pesanan & resi sama) — dipakai sekali saja.`);
+  if (parsed.duplikat_di_file.length) notes.push(`${parsed.duplikat_di_file.length} halaman dobel (No. Pesanan & resi sama). Hanya dipakai sekali.`);
   for (const w of parsed.peringatan.slice(0, 20)) notes.push(escapeHtmlShell(w));
   if (parsed.peringatan.length > 20) notes.push('...');
   if (notes.length) {
@@ -1054,14 +1054,14 @@ function afRenderPreview(parsed) {
   if (n === 0) {
     html += `<div class="error-msg" style="margin-top:14px;">Tidak ada resi Advance Fulfilment yang terbaca dari ${parsed.total_halaman} halaman. Pastikan file-nya PDF batch resi dari Shopee (bukan hasil scan/foto).</div>`;
   } else {
-    html += `<div class="result-box result-ok" style="padding:16px 18px;"><div class="msg">${n} resi terbaca dari ${parsed.total_halaman} halaman</div><div class="sub">Cek datanya di bawah, lalu klik Simpan. Harga akan diisi "-".</div></div>`;
+    html += `<div class="result-box result-ok" style="padding:16px 18px;"><div class="msg">${n} resi terbaca dari ${parsed.total_halaman} halaman</div><div class="sub">Periksa data di bawah, lalu klik Simpan. Harga akan diisi "-".</div></div>`;
   }
 
   if (parsed.gagal.length) {
-    html += `<div class="error-msg" style="margin-top:12px;"><b>${parsed.gagal.length} halaman gak bisa dibaca (dilewati):</b><br>${parsed.gagal.slice(0, 20).map((g) => `Halaman ${g.page}: ${escapeHtmlShell(g.reason)}`).join('<br>')}${parsed.gagal.length > 20 ? '<br>...' : ''}</div>`;
+    html += `<div class="error-msg" style="margin-top:12px;"><b>${parsed.gagal.length} halaman tidak bisa dibaca (dilewati):</b><br>${parsed.gagal.slice(0, 20).map((g) => `Halaman ${g.page}: ${escapeHtmlShell(g.reason)}`).join('<br>')}${parsed.gagal.length > 20 ? '<br>...' : ''}</div>`;
   }
   const notes = [];
-  if (parsed.duplikat_di_file.length) notes.push(`${parsed.duplikat_di_file.length} halaman dobel (No. Pesanan & resi sama) — dipakai sekali saja.`);
+  if (parsed.duplikat_di_file.length) notes.push(`${parsed.duplikat_di_file.length} halaman dobel (No. Pesanan & resi sama). Hanya dipakai sekali.`);
   for (const w of parsed.peringatan.slice(0, 20)) notes.push(escapeHtmlShell(w));
   if (parsed.peringatan.length > 20) notes.push('...');
   if (notes.length) {
@@ -1100,7 +1100,7 @@ async function afReadPdf() {
   const btn = document.getElementById('afReadBtn');
   const file = fileInput.files[0];
   if (!file) {
-    resultEl.innerHTML = '<div class="error-msg">Pilih file PDF dulu</div>';
+    resultEl.innerHTML = '<div class="error-msg">Pilih file PDF terlebih dahulu.</div>';
     return;
   }
   afParsed = null;
@@ -1127,9 +1127,9 @@ async function afReadPdf() {
     }
   } catch (e) {
     let msg = e && e.message ? e.message : 'Gagal membaca file';
-    if (e && e.name === 'PasswordException') msg = 'PDF ini dikunci dengan password, jadi gak bisa dibaca.';
+    if (e && e.name === 'PasswordException') msg = 'PDF ini dikunci dengan password sehingga tidak bisa dibaca.';
     else if (e && e.name === 'InvalidPDFException') msg = 'File ini bukan PDF yang valid.';
-    resultEl.innerHTML = `<div class="result-box result-danger"><div class="icon">⚠️</div><div class="msg">${escapeHtmlShell(msg)}</div></div>`;
+    resultEl.innerHTML = `<div class="result-box result-danger"><div class="icon">${statusIcon('warn')}</div><div class="msg">${escapeHtmlShell(msg)}</div></div>`;
   } finally {
     if (pdfDoc) { try { await pdfDoc.destroy(); } catch (e) { /* abaikan */ } }
     btn.disabled = false;
@@ -1160,13 +1160,13 @@ async function afSave() {
       ? ` <span style="color:var(--warn);">(${data.pesanan_duplikat} duplikat${diperbaruiCount > 0 ? `, ${diperbaruiCount} data lama diperbarui` : ''})</span>`
       : '';
     const ditolakInfo = data.ditolak_sudah_diproses
-      ? `<div class="sub" style="color:var(--danger); margin-top:4px;">⚠️ ${data.ditolak_sudah_diproses} pesanan DITOLAK (sudah packing/dikirim sebelumnya, data lama gak ditimpa): ${escapeHtmlShell((data.ditolak_sudah_diproses_list || []).join(', '))}${data.ditolak_sudah_diproses > (data.ditolak_sudah_diproses_list || []).length ? ', ...' : ''}</div>`
+      ? `<div class="sub" style="color:var(--danger); margin-top:4px;">${data.ditolak_sudah_diproses} pesanan ditolak (sudah packing/dikirim sebelumnya, data lama tidak ditimpa): ${escapeHtmlShell((data.ditolak_sudah_diproses_list || []).join(', '))}${data.ditolak_sudah_diproses > (data.ditolak_sudah_diproses_list || []).length ? ', ...' : ''}</div>`
       : '';
     const gagalInfo = (data.gagal && data.gagal.length)
-      ? `<div class="sub" style="color:var(--danger); margin-top:4px;">⚠️ ${data.gagal.length} pesanan gak bisa disimpan: ${data.gagal.slice(0, 20).map((g) => `${escapeHtmlShell(g.no_pesanan)} (${escapeHtmlShell(g.alasan)})`).join(', ')}</div>`
+      ? `<div class="sub" style="color:var(--danger); margin-top:4px;">${data.gagal.length} pesanan tidak bisa disimpan: ${data.gagal.slice(0, 20).map((g) => `${escapeHtmlShell(g.no_pesanan)} (${escapeHtmlShell(g.alasan)})`).join(', ')}</div>`
       : '';
     resultEl.innerHTML = `<div class="result-box result-ok">
-      <div class="icon">✅</div>
+      <div class="icon">${statusIcon('ok')}</div>
       <div class="msg">Import Advance Fulfilment berhasil</div>
       <div class="sub">${data.inserted} pesanan diimport &middot; ${data.pesanan_baru} pesanan baru${duplikatInfo}</div>
       <div class="sub">${afParsed.orders.length} resi terbaca dari ${afParsed.total_halaman} halaman PDF. Harga diisi "-".</div>
@@ -1393,7 +1393,7 @@ async function submitManualOrder() {
   try {
     const data = await api('/import/manual', { method: 'POST', body: JSON.stringify(payload) });
     okBox.textContent = data.is_duplicate
-      ? `Pesanan ${data.no_pesanan} sudah ada — data diperbarui.`
+      ? `Pesanan ${data.no_pesanan} sudah ada. Data diperbarui.`
       : `Pesanan ${data.no_pesanan} berhasil ditambahkan.`;
     okBox.style.display = 'block';
     invalidateShippingSummaryCache();
@@ -1415,7 +1415,7 @@ async function doKirimPesanan() {
   const resultEl = document.getElementById('kirimPesananResult');
   const failedCard = document.getElementById('kirimPesananFailedCard');
   if (!fileInput.files[0]) {
-    resultEl.innerHTML = '<div class="error-msg">Pilih file dulu</div>';
+    resultEl.innerHTML = '<div class="error-msg">Pilih file terlebih dahulu.</div>';
     return;
   }
   const packerSelect = document.getElementById('kirimPesananPackerSelect');
@@ -1430,9 +1430,9 @@ async function doKirimPesanan() {
     const data = await api('/kirim-pesanan', { method: 'POST', body: formData });
     kirimPesananFailedRows = data.failed || [];
     resultEl.innerHTML = `<div class="result-box ${kirimPesananFailedRows.length ? 'result-danger' : 'result-ok'}">
-      <div class="icon">${kirimPesananFailedRows.length ? '⚠️' : '✅'}</div>
+      <div class="icon">${statusIcon(kirimPesananFailedRows.length ? 'warn' : 'ok')}</div>
       <div class="msg">${data.updated} pesanan ditandai "Dikirim"</div>
-      <div class="sub">${data.total_rows} baris dibaca dari file${data.skipped_duplicate_in_file ? `, ${data.skipped_duplicate_in_file} baris duplikat dilewati` : ''}${data.skipped_already_dikirim ? `, ${data.skipped_already_dikirim} pesanan sudah "Dikirim" sebelumnya (dilewati, tidak ditimpa)` : ''}${kirimPesananFailedRows.length ? `, ${kirimPesananFailedRows.length} pesanan gagal (tidak ditemukan di database)` : ''}${data.packed_by_updated ? `, ${data.packed_by_updated} pesanan ditandai "Packing oleh" sesuai pilihan kamu` : ''}</div>
+      <div class="sub">${data.total_rows} baris dibaca dari file${data.skipped_duplicate_in_file ? `, ${data.skipped_duplicate_in_file} baris duplikat dilewati` : ''}${data.skipped_already_dikirim ? `, ${data.skipped_already_dikirim} pesanan sudah "Dikirim" sebelumnya (dilewati, tidak ditimpa)` : ''}${kirimPesananFailedRows.length ? `, ${kirimPesananFailedRows.length} pesanan gagal (tidak ditemukan di database)` : ''}${data.packed_by_updated ? `, ${data.packed_by_updated} pesanan ditandai "Packing oleh" sesuai pilihan` : ''}</div>
     </div>`;
     fileInput.value = '';
     invalidateShippingSummaryCache();
@@ -1450,7 +1450,7 @@ async function doKirimPesanan() {
       `).join('');
     }
   } catch (e) {
-    resultEl.innerHTML = `<div class="result-box result-danger"><div class="icon">⚠️</div><div class="msg">${e.message}</div></div>`;
+    resultEl.innerHTML = `<div class="result-box result-danger"><div class="icon">${statusIcon('warn')}</div><div class="msg">${e.message}</div></div>`;
   }
 }
 
@@ -1475,7 +1475,7 @@ async function downloadKirimPesananFailed() {
     a.remove();
     window.URL.revokeObjectURL(url);
   } catch (e) {
-    alert(e.message || 'Gagal mengunduh data gagal');
+    alert(e.message || 'Gagal mengunduh data pesanan yang gagal. Coba lagi.');
   }
 }
 
@@ -1516,7 +1516,7 @@ async function doExport() {
   const resultEl = document.getElementById('exportResult');
 
   if (!from || !to) {
-    resultEl.innerHTML = '<div class="error-msg">Pilih tanggal awal dan tanggal akhir dulu</div>';
+    resultEl.innerHTML = '<div class="error-msg">Pilih tanggal awal dan tanggal akhir terlebih dahulu.</div>';
     return;
   }
   if (new Date(to) < new Date(from)) {
@@ -1541,7 +1541,7 @@ async function doExport() {
       return;
     }
     if (!res.ok) {
-      let msg = 'Gagal export data';
+      let msg = 'Gagal mengekspor data. Coba lagi.';
       try { const err = await res.json(); msg = err.error || msg; } catch (e) {}
       throw new Error(msg);
     }
@@ -1555,12 +1555,12 @@ async function doExport() {
     a.remove();
     window.URL.revokeObjectURL(url);
     resultEl.innerHTML = `<div class="result-box result-ok">
-      <div class="icon">✅</div>
-      <div class="msg">File berhasil di-download</div>
+      <div class="icon">${statusIcon('ok')}</div>
+      <div class="msg">File berhasil diunduh</div>
       <div class="sub">Periode ${from} s/d ${to}</div>
     </div>`;
   } catch (e) {
-    resultEl.innerHTML = `<div class="result-box result-danger"><div class="icon">⚠️</div><div class="msg">${e.message}</div></div>`;
+    resultEl.innerHTML = `<div class="result-box result-danger"><div class="icon">${statusIcon('warn')}</div><div class="msg">${e.message}</div></div>`;
   }
 }
 
@@ -1593,9 +1593,9 @@ function trackingLinkHtml(o) {
   const copyBtn = `<button type="button" class="btn-outline" style="padding:2px 8px; font-size:12px;" onclick="navigator.clipboard.writeText('${(o.no_resi || '').replace(/'/g, "\\'")}'); this.textContent='Disalin!'; setTimeout(()=>this.textContent='Salin Resi', 1500);">Salin Resi</button>`;
   return `
     <div class="order-meta" style="margin-top:4px;">
-      <a href="${link.url}" target="_blank" rel="noopener" class="btn-outline" style="display:inline-block; padding:4px 10px; font-size:13px;">Lacak di ${link.courierName} ↗</a>
+      <a href="${link.url}" target="_blank" rel="noopener" class="btn-outline" style="display:inline-block; padding:4px 10px; font-size:13px;">Lacak di ${link.courierName}</a>
       ${link.deepLink ? '' : copyBtn}
-      ${link.deepLink ? '' : `<div class="hint" style="margin-top:4px;">Paste nomor resi (${o.no_resi}) di halaman ${link.courierName} ya.</div>`}
+      ${link.deepLink ? '' : `<div class="hint" style="margin-top:4px;">Tempel No. Resi (${o.no_resi}) di halaman ${link.courierName}.</div>`}
     </div>
   `;
 }
@@ -1693,7 +1693,7 @@ async function doSearch() {
   try {
     const data = await api('/orders/search?q=' + encodeURIComponent(q));
     if (data.orders.length === 0) {
-      resultsEl.innerHTML = '<div class="empty-state">Tidak ditemukan. Cek lagi nomornya, atau mungkin belum diimport ke sistem.</div>';
+      resultsEl.innerHTML = '<div class="empty-state">Pesanan tidak ditemukan. Periksa kembali nomornya. Pesanan mungkin belum diimport ke sistem.</div>';
       return;
     }
 
@@ -1703,7 +1703,7 @@ async function doSearch() {
       return;
     }
 
-    resultsEl.innerHTML = '<div class="empty-state">Mencari... mengecek status terbaru ke kurir</div>';
+    resultsEl.innerHTML = '<div class="empty-state">Mencari dan memeriksa status terbaru ke kurir...</div>';
     const withTracking = await Promise.all(data.orders.map(async (o) => {
       if (!o.no_resi || o.status_resi !== 'belum_dikirim') return o;
       try {
@@ -1800,7 +1800,7 @@ async function togglePerm(userId, key, value) {
     const idx = usersCache.findIndex((x) => x.id === userId);
     if (idx !== -1) usersCache[idx] = { ...usersCache[idx], ...res.user };
   } catch (e) {
-    alert(e.message || 'Gagal update izin akses');
+    alert(e.message || 'Gagal memperbarui izin akses. Coba lagi.');
     openPermModal(userId); // revert tampilan toggle ke kondisi terakhir yang valid
   }
 }
@@ -1810,7 +1810,7 @@ async function createUser() {
   const full_name = document.getElementById('newFullname').value.trim();
   const password = document.getElementById('newPassword').value;
   const role = document.getElementById('newRole').value;
-  if (!username || !full_name || !password) { alert('Lengkapi semua field'); return; }
+  if (!username || !full_name || !password) { alert('Lengkapi semua kolom.'); return; }
   try {
     await api('/users', { method: 'POST', body: JSON.stringify({ username, full_name, password, role }) });
     document.getElementById('newUsername').value = '';
@@ -1893,7 +1893,7 @@ function updatePerfChipsActive() {
 
 function renderPackerCourierBreakdown(u) {
   const breakdown = u.courier_breakdown || [];
-  if (!breakdown.length) return '<div class="empty-state" style="padding:10px 0;">Gak ada data kurir buat packer ini.</div>';
+  if (!breakdown.length) return '<div class="empty-state" style="padding:10px 0;">Tidak ada data kurir untuk packer ini.</div>';
   const max = breakdown[0].total || 1;
   return breakdown.map((c) => `
     <div class="perf-mini-row">
@@ -2118,7 +2118,7 @@ async function loadAffiliateOrders(affiliateName, i) {
     }
     const data = await api('/affiliate/orders?' + params.toString());
     if (!data.orders.length) {
-      wrap.outerHTML = '<div class="empty-state" style="padding:10px 0;">Gak ada pesanan di periode ini.</div>';
+      wrap.outerHTML = '<div class="empty-state" style="padding:10px 0;">Tidak ada pesanan di periode ini.</div>';
       return;
     }
     wrap.outerHTML = `
@@ -2196,12 +2196,12 @@ async function loadKonfigurasi() {
     konfigPrices = d.prices || [];
     document.getElementById('konfigPotongan').value = d.potongan;
     document.getElementById('konfigNotReady').textContent = d.ready === false
-      ? 'Konfigurasi belum aktif: jalankan migration-estimasi-config.sql di Supabase SQL Editor dulu. Sebelum itu, estimasi memakai potongan 26% dan harga bawaan sistem.'
+      ? 'Konfigurasi belum aktif. Jalankan migration-estimasi-config.sql di Supabase SQL Editor. Sampai saat itu, estimasi memakai potongan 26% dan harga bawaan sistem.'
       : '';
     renderKonfigPrices();
     const ex = d.defaults && d.defaults.exact ? Object.entries(d.defaults.exact).map(([k, v]) => `${estEsc(k)} ${estRupiah(v)}`).join(', ') : '';
     const bs = d.defaults && d.defaults.by_size ? ['S', 'M', 'L', 'XL'].filter((k) => d.defaults.by_size[k] != null).map((k) => `${k} ${estRupiah(d.defaults.by_size[k])}`).join(', ') : '';
-    document.getElementById('konfigDefaults').innerHTML = `<b>Harga bawaan sistem</b> (dipakai kalau SKU belum kamu atur di atas; harga yang kamu simpan di sini menang): semua SKU paket <b>PKT{n}-KODE</b> (PKT12, PKT20, PKT50, PKT100, dst) otomatis di-split jadi <b>KODE × n pcs</b>, dan dihargai dari price list satuan × jumlah pcs. Ini <b>cuma acuan</b>, bukan patokan inti: harga yang kamu simpan di atas (per SKU paket maupun per SKU satuan) selalu menang. Cadangan kalau motifnya belum ada di price list: paket 50 per ukuran (${bs}).${ex ? ' Harga khusus bawaan: ' + ex + '.' : ''}`;
+    document.getElementById('konfigDefaults').innerHTML = `<b>Harga bawaan sistem</b> (dipakai jika harga SKU belum diatur di atas): semua SKU paket <b>PKT{n}-KODE</b> (PKT12, PKT20, PKT50, PKT100, dan seterusnya) otomatis dipecah menjadi <b>KODE × n pcs</b> dan dihargai dari price list satuan × jumlah pcs. Harga ini <b>hanya acuan</b>. Harga yang disimpan di atas (per SKU paket maupun per SKU satuan) selalu diutamakan. Cadangan jika motifnya belum ada di price list: paket 50 per ukuran (${bs}).${ex ? ' Harga khusus bawaan: ' + ex + '.' : ''}`;
   } catch (e) {
     body.innerHTML = `<tr><td colspan="4" class="empty-state">${estEsc(e.message)}</td></tr>`;
   }
@@ -2269,7 +2269,7 @@ function editKonfigPrice(sku) {
 }
 
 async function deleteKonfigPrice(sku) {
-  if (!confirm('Hapus harga ' + sku + '? Setelah dihapus, dipakai harga bawaan sistem (kalau ada).')) return;
+  if (!confirm('Hapus harga ' + sku + '? Setelah dihapus, harga bawaan sistem akan dipakai (jika ada).')) return;
   const msg = document.getElementById('konfigPriceMsg');
   try {
     await api('/estimasi/config/prices/' + encodeURIComponent(sku), { method: 'DELETE' });
@@ -2338,7 +2338,7 @@ function renderEstimasiSummary(data) {
     document.getElementById('estWarning').innerHTML = `<div class="card" style="border-color:var(--warn);">
       <b>${estNum(data.orders_tanpa_harga)} pesanan</b> punya SKU yang harganya belum diatur, jadi dihitung Rp0:
       <span class="hint">${data.sku_tanpa_harga.slice(0, 15).map(estEsc).join(', ')}${data.sku_tanpa_harga.length > 15 ? ', ...' : ''}</span>
-      <div class="hint">Tambahkan harganya di menu <a href="/dashboard.html?tab=konfigurasi">Konfigurasi Harga</a>.</div>
+      <div class="hint">Tambahkan harganya di menu <a href="/dashboard.html?tab=konfigurasi">Harga &amp; Potongan</a>.</div>
     </div>`;
   }
 
@@ -2387,7 +2387,7 @@ async function loadEstimasiOrders() {
   const tbody = document.getElementById('estOrdersTable');
   const filterEl = document.getElementById('estDetailFilter');
   tbody.innerHTML = '<tr><td colspan="6" class="empty-state">Memuat data...</td></tr>';
-  document.getElementById('estDetailTitle').textContent = estimasiDay ? `Detail Pesanan — ${formatWIBDateLabel(estimasiDay)}` : 'Detail Pesanan';
+  document.getElementById('estDetailTitle').textContent = estimasiDay ? `Detail Pesanan: ${formatWIBDateLabel(estimasiDay)}` : 'Detail Pesanan';
   if (estimasiDay) {
     filterEl.style.display = 'block';
     filterEl.innerHTML = `<button type="button" class="btn-outline" style="width:auto; padding:6px 12px; margin:0;" onclick="clearEstimasiDay()">&times; Tampilkan semua hari di periode</button>`;
@@ -2406,10 +2406,10 @@ async function loadEstimasiOrders() {
         const noPrice = o.sku_tanpa_harga && o.sku_tanpa_harga.length;
         const tag = o.sumber === 'dana_platform' ? ' <span class="badge badge-muted tag-inline" title="Dari Pelepasan Dana Platform">Dana Platform</span>' : o.sumber === 'harga_sku' ? ' <span class="badge badge-muted tag-inline" title="Dihitung dari harga per SKU' + (o.potongan != null ? ' (' + estRupiah(o.bruto) + ' dikurangi ' + o.potongan + '%)' : '') + '">Harga SKU' + (o.potongan ? ' −' + o.potongan + '%' : '') + '</span>' : '';
         const warn = noPrice ? ` <span class="badge badge-warn tag-inline" title="${estEsc(o.sku_tanpa_harga.join(', '))}">Harga SKU belum ada</span>` : '';
-        const acuan = o.sku_acuan && o.sku_acuan.length ? ` <span class="badge badge-muted tag-inline" title="Harga dari price list (satuan x pcs), cuma acuan: ${estEsc(o.sku_acuan.join(', '))}">Harga acuan</span>` : '';
+        const acuan = o.sku_acuan && o.sku_acuan.length ? ` <span class="badge badge-muted tag-inline" title="Harga dari price list (satuan x pcs), hanya acuan: ${estEsc(o.sku_acuan.join(', '))}">Harga acuan</span>` : '';
         const hasSplit = o.sku_split && /dari PKT/i.test(o.sku_split);
         const splitNote = hasSplit ? `<div class="hint" style="margin-top:2px;">Split: ${estEsc(o.sku_split)}</div>` : '';
-        const returTag = o.retur ? ` <span class="badge badge-danger tag-inline" title="${estEsc('Retur' + (o.retur_sebagian ? ' sebagian' : '') + (o.retur_alasan ? ': ' + o.retur_alasan : '') + (o.retur_kondisi === 'tidak_sesuai' ? ' (tidak sesuai)' : ' (sesuai)'))}">${o.retur_sebagian ? 'RETUR SEBAGIAN' : 'RETUR'}</span>` : '';
+        const returTag = o.retur ? ` <span class="badge badge-danger tag-inline" title="${estEsc('Retur' + (o.retur_sebagian ? ' sebagian' : '') + (o.retur_alasan ? ': ' + o.retur_alasan : '') + (o.retur_kondisi === 'tidak_sesuai' ? ' (tidak sesuai)' : ' (sesuai)'))}">${o.retur_sebagian ? 'Retur sebagian' : 'Retur'}</span>` : '';
         const estCell = o.retur ? `<span class="est-strike">${estRupiah(o.retur_nilai)}</span> <b>${estRupiah(o.estimasi)}</b>` : `<b>${estRupiah(o.estimasi)}</b>`;
         return `<tr${o.retur ? ' class="row-retur"' : ''}>
           <td>${estEsc(o.no_pesanan)}${returTag}${tag}${acuan}${warn}</td>
@@ -2417,12 +2417,12 @@ async function loadEstimasiOrders() {
           <td>${formatSkuChips(o.sku)}${splitNote}</td>
           <td style="text-align:right;">${estNum(o.jumlah)}</td>
           <td style="text-align:right;">${estCell}</td>
-          <td style="text-align:center;"><button type="button" class="badge ${o.cs_input ? 'badge-ok' : 'badge-danger'}" style="border:0; cursor:pointer;" data-no="${estEsc(o.no_pesanan)}" data-done="${o.cs_input ? '1' : '0'}" title="Klik buat ubah status input CS" onclick="toggleCsInput(this)">${o.cs_input ? 'Sudah' : 'Belum'}</button></td>
+          <td style="text-align:center;"><button type="button" class="badge ${o.cs_input ? 'badge-ok' : 'badge-danger'}" style="border:0; cursor:pointer;" data-no="${estEsc(o.no_pesanan)}" data-done="${o.cs_input ? '1' : '0'}" title="Klik untuk mengubah status input CS" onclick="toggleCsInput(this)">${o.cs_input ? 'Sudah' : 'Belum'}</button></td>
         </tr>`;
       }).join('');
     }
     document.getElementById('estCsHint').textContent = data.cs_input_ready === false
-      ? 'Status input CS belum aktif: jalankan migration-estimasi-cs-input.sql di Supabase SQL Editor dulu.'
+      ? 'Status input CS belum aktif. Jalankan migration-estimasi-cs-input.sql di Supabase SQL Editor.'
       : '';
     const from = data.total ? (data.page - 1) * data.limit + 1 : 0;
     const to = Math.min(data.total, data.page * data.limit);
@@ -2458,7 +2458,7 @@ async function exportEstimasiExcel() {
   const msg = document.getElementById('estExportMsg');
   const sort = document.getElementById('estExportSort').value;
   const { from, to } = estimasiExportRange;
-  if (!from || !to) { msg.textContent = 'Pilih tanggal awal dan tanggal akhir dulu'; return; }
+  if (!from || !to) { msg.textContent = 'Pilih tanggal awal dan tanggal akhir terlebih dahulu.'; return; }
   if (new Date(to) < new Date(from)) { msg.textContent = 'Tanggal akhir harus setelah atau sama dengan tanggal awal'; return; }
   const rangeDays = Math.round((new Date(to) - new Date(from)) / 86400000) + 1;
   if (rangeDays > EXPORT_MAX_RANGE_DAYS) { msg.textContent = `Rentang tanggal maksimal ${EXPORT_MAX_RANGE_DAYS} hari (1 bulan). Sekarang: ${rangeDays} hari.`; return; }
@@ -2475,7 +2475,7 @@ async function exportEstimasiExcel() {
       return;
     }
     if (!res.ok) {
-      let errMsg = 'Gagal export data';
+      let errMsg = 'Gagal mengekspor data. Coba lagi.';
       try { const err = await res.json(); errMsg = err.error || errMsg; } catch (e) {}
       throw new Error(errMsg);
     }
@@ -2490,7 +2490,7 @@ async function exportEstimasiExcel() {
     a.click();
     a.remove();
     window.URL.revokeObjectURL(url);
-    msg.textContent = 'File berhasil di-download';
+    msg.textContent = 'File berhasil diunduh';
   } catch (e) {
     msg.textContent = e.message;
   } finally {
@@ -2680,7 +2680,7 @@ function renderCalPopup(target) {
       <div class="cal-dow">W</div><div class="cal-dow">T</div><div class="cal-dow">F</div><div class="cal-dow">S</div>
       ${cells}
     </div>
-    ${overLimit ? `<div class="cal-warn">Rentang maksimal ${maxDays} hari. Sekarang ${rangeDays} hari, pilih ulang ya.</div>` : ''}
+    ${overLimit ? `<div class="cal-warn">Rentang maksimal ${maxDays} hari. Saat ini ${rangeDays} hari. Pilih ulang rentangnya.</div>` : ''}
     <div class="cal-footer">
       <span class="cal-selection">${selectionText}</span>
       <button class="btn" onclick="calApplyRange('${target}')" ${(!st.rangeStart || overLimit) ? 'disabled' : ''}>Terapkan</button>

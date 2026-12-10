@@ -10,7 +10,7 @@ const router = express.Router();
 const staff = [requireAuth, requireRole('admin', 'cs')];
 
 const KATEGORI = ['Paket hilang', 'Komplain pembeli', 'Retur / refund', 'Follow up', 'Lainnya'];
-const MISSING_MSG = 'Tabel to-do belum ada di database. Jalankan migration-todo.sql di Supabase SQL Editor dulu.';
+const MISSING_MSG = 'Tabel to-do belum ada di database. Jalankan migration-todo.sql di Supabase SQL Editor.';
 const isMissing = (err) => /cs_todos/i.test(String((err && err.message) || '')) && /(does not exist|schema cache|could not find)/i.test(String((err && err.message) || ''));
 const text = (v, max) => String(v ?? '').trim().slice(0, max);
 const MAX_NOTES = 200;
@@ -98,7 +98,7 @@ router.post('/', ...staff, async (req, res) => {
   const judul = text(b.judul, 160);
   if (!judul) return res.status(400).json({ error: 'Judul tugas wajib diisi' });
   const who = await validAssignee(b.assigned_to);
-  if (!who.ok) return res.status(400).json({ error: 'Akun tujuan tidak valid (harus CS / admin yang aktif)' });
+  if (!who.ok) return res.status(400).json({ error: 'Akun tujuan tidak valid. Pilih akun CS atau admin yang aktif.' });
   const note = text(b.catatan, 1000);
   const now = new Date().toISOString();
   const row = {
@@ -138,7 +138,7 @@ router.patch('/:id', ...staff, async (req, res) => {
   }
   if ('assigned_to' in b) {
     const who = await validAssignee(b.assigned_to);
-    if (!who.ok) return res.status(400).json({ error: 'Akun tujuan tidak valid (harus CS / admin yang aktif)' });
+    if (!who.ok) return res.status(400).json({ error: 'Akun tujuan tidak valid. Pilih akun CS atau admin yang aktif.' });
     if (who.value !== (cur.assigned_to || null)) {
       patch.assigned_to = who.value;
       let name = 'semua CS';
@@ -185,7 +185,7 @@ router.delete('/:id', ...staff, async (req, res) => {
   if (!Number.isInteger(id)) return res.status(400).json({ error: 'ID tugas tidak valid' });
   const { data: cur } = await supabase.from('cs_todos').select('created_by').eq('id', id).maybeSingle();
   if (!cur) return res.status(404).json({ error: 'Tugas tidak ditemukan' });
-  if (req.user.role !== 'admin' && cur.created_by !== req.user.id) return res.status(403).json({ error: 'Cuma admin atau pembuat tugas yang bisa menghapus' });
+  if (req.user.role !== 'admin' && cur.created_by !== req.user.id) return res.status(403).json({ error: 'Tugas tidak bisa dihapus. Hanya admin atau pembuat tugas yang berhak menghapus.' });
   const { error } = await supabase.from('cs_todos').delete().eq('id', id);
   if (error) return res.status(500).json({ error: 'Gagal menghapus tugas: ' + error.message });
   res.json({ ok: true });

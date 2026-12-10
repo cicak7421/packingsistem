@@ -44,7 +44,7 @@ const apiInflight = new Map();
 
 function apiErrorFrom(res, data, rawText) {
   const detail = data.error || data.message
-    || (res.status === 404 ? 'Endpoint tidak ditemukan (404) — kemungkinan backend belum ter-deploy'
+    || (res.status === 404 ? 'Layanan tidak ditemukan (404). Hubungi admin sistem.'
       : res.status === 413 ? 'File terlalu besar untuk server (413)'
       : `Terjadi kesalahan di server (HTTP ${res.status})${rawText ? ': ' + rawText.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) : ''}`);
   const err = new Error(detail);
@@ -69,8 +69,8 @@ async function apiOnce(path, opts) {
   try {
     res = await fetch(API_BASE + path, { ...opts, headers, signal: opts.signal || (ctrl && ctrl.signal) });
   } catch (e) {
-    if (e && e.name === 'AbortError') { const te = new Error('Server terlalu lama merespons, coba lagi'); te.transient = true; throw te; }
-    const ne = new Error('Koneksi internet bermasalah, coba lagi'); ne.transient = true; throw ne;
+    if (e && e.name === 'AbortError') { const te = new Error('Server terlalu lama merespons. Coba lagi.'); te.transient = true; throw te; }
+    const ne = new Error('Koneksi internet bermasalah. Periksa koneksi lalu coba lagi.'); ne.transient = true; throw ne;
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -83,7 +83,7 @@ async function apiOnce(path, opts) {
   if (res.status === 401 && path !== '/auth/login') {
     clearSession();
     window.location.href = '/login.html';
-    throw new Error('Sesi berakhir');
+    throw new Error('Sesi berakhir. Silakan login kembali.');
   }
   if (!res.ok) {
     const err = apiErrorFrom(res, data, rawText);
@@ -151,7 +151,7 @@ function requireLogin(allowedRoles) {
     return null;
   }
   if (allowedRoles && !allowedRoles.includes(user.role)) {
-    (window.__nativeAlert || alert).call(window, 'Akun kamu tidak punya akses ke halaman ini.');
+    (window.__nativeAlert || alert).call(window, 'Akun Anda tidak memiliki akses ke halaman ini.');
     window.location.href = '/login.html';
     return null;
   }
@@ -165,9 +165,9 @@ function requireLogin(allowedRoles) {
 function lateBadge(late, opts = {}) {
   if (!late || !late.level) return '';
   const cls = opts.tag ? ' tag-inline' : '';
-  if (late.level === 'critical') return `<span class="badge badge-late badge-critical${cls}" title="Kritis: sudah ${late.age_label} sejak pesanan dibuat">\u{1F525} KRITIS ${late.age_label}</span>`;
-  if (late.level === 'late') return `<span class="badge badge-late${cls}" title="Telat kirim: sudah ${late.age_label} sejak pesanan dibuat">\u{1F6A8} TELAT ${late.age_label}</span>`;
-  return `<span class="badge badge-warn${cls}" title="Mendekati batas waktu kirim">\u23F3 Hampir telat ${late.age_label}</span>`;
+  if (late.level === 'critical') return `<span class="badge badge-late badge-critical${cls}" title="Kritis: ${late.age_label} sejak pesanan dibuat">Kritis ${late.age_label}</span>`;
+  if (late.level === 'late') return `<span class="badge badge-late${cls}" title="Terlambat dikirim: ${late.age_label} sejak pesanan dibuat">Terlambat ${late.age_label}</span>`;
+  return `<span class="badge badge-warn${cls}" title="Mendekati batas waktu pengiriman">Hampir terlambat ${late.age_label}</span>`;
 }
 function lateRowClass(o) {
   const l = o && o.late;
@@ -193,9 +193,9 @@ async function loadLateAlertBar() {
       mount.parentNode.insertBefore(bar, mount.nextSibling);
     }
     const hrs = d.thresholds ? d.thresholds.late_hours : 24;
-    bar.innerHTML = `<span><b>${d.late_count} paket TELAT kirim</b> (lewat ${hrs} jam)` +
+    bar.innerHTML = `<span><b>${d.late_count} paket terlambat dikirim</b> (lebih dari ${hrs} jam)` +
       `${d.critical_count ? ` &middot; <b>${d.critical_count} kritis</b>` : ''}` +
-      `${d.soon_count ? ` &middot; ${d.soon_count} hampir telat` : ''}</span><span class="late-alert-cta">Lihat &rarr;</span>`;
+      `${d.soon_count ? ` &middot; ${d.soon_count} mendekati batas` : ''}</span><span class="late-alert-cta">Lihat</span>`;
   } catch (e) { /* diamkan, bar tidak kritikal */ }
 }
 
@@ -211,20 +211,22 @@ function logout() {
 const NAV_ITEMS = [
   { key: 'dashboard', label: 'Dashboard', href: '/dashboard.html', roles: ['admin', 'cs'], group: 1, icon: 'home' },
   { key: 'import', label: 'Import Pesanan', href: '/dashboard.html?tab=import', roles: ['admin', 'cs'], group: 1, icon: 'upload' },
-  { key: 'kirim-pesanan', label: 'Kirim Pesanan', href: '/dashboard.html?tab=kirim-pesanan', roles: ['admin'], group: 1, icon: 'send' },
-  { key: 'cek-status', label: 'Tracking', href: '/dashboard.html?tab=cek-status', roles: ['admin', 'cs'], group: 1, icon: 'pin' },
+  { key: 'kirim-pesanan', label: 'Tandai Dikirim', href: '/dashboard.html?tab=kirim-pesanan', roles: ['admin'], group: 1, icon: 'send' },
+  { key: 'cek-status', label: 'Lacak Paket', href: '/dashboard.html?tab=cek-status', roles: ['admin', 'cs'], group: 1, icon: 'pin' },
   { key: 'cek-pesanan', label: 'Cek & Validasi', href: '/cek-pesanan.html', roles: ['admin', 'cs', 'inventory'], group: 1, icon: 'check' },
   { key: 'retur', label: 'Retur', href: '/dashboard.html?tab=retur', roles: ['admin', 'cs'], group: 1, icon: 'undo' },
-  { key: 'todo', label: 'To-Do CS', href: '/dashboard.html?tab=todo', roles: ['admin', 'cs'], group: 1, icon: 'list' },
+  { key: 'todo', label: 'Tugas CS', href: '/dashboard.html?tab=todo', roles: ['admin', 'cs'], group: 1, icon: 'list' },
   { key: 'export', label: 'Export Data', href: '/dashboard.html?tab=export', roles: ['admin', 'cs'], group: 2, icon: 'download' },
   { key: 'performance', label: 'Performa Packing', href: '/dashboard.html?tab=performance', roles: ['admin', 'cs'], group: 2, icon: 'chart' },
   { key: 'affiliate', label: 'Affiliate', href: '/dashboard.html?tab=affiliate', roles: ['admin', 'cs'], group: 2, icon: 'users' },
   { key: 'estimasi', label: 'Estimasi Penghasilan', href: '/dashboard.html?tab=estimasi', roles: ['admin', 'cs'], group: 2, icon: 'wallet' },
-  { key: 'konfigurasi', label: 'Konfigurasi Harga', href: '/dashboard.html?tab=konfigurasi', roles: ['admin', 'cs'], group: 2, icon: 'settings' },
+  { key: 'konfigurasi', label: 'Harga & Potongan', href: '/dashboard.html?tab=konfigurasi', roles: ['admin', 'cs'], group: 4, icon: 'tag' },
   { key: 'packing', label: 'Scan Packing', href: '/packing.html', roles: ['admin', 'packing'], group: 3, icon: 'scan' },
   { key: 'inventory', label: 'Inventory', href: '/inventory.html', roles: ['admin', 'inventory', 'packing', 'cs'], group: 3, icon: 'box' },
-  { key: 'users', label: 'Kelola Akun', href: '/dashboard.html?tab=users', roles: ['admin'], group: 4, icon: 'settings' },
+  { key: 'users', label: 'Akun Tim', href: '/dashboard.html?tab=users', roles: ['admin'], group: 4, icon: 'settings' },
 ];
+
+const NAV_GROUP_LABELS = { 1: 'Pesanan', 2: 'Laporan', 3: 'Gudang', 4: 'Pengaturan' };
 
 const NAV_ICONS = {
   home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M10 20v-6h4v6"/>',
@@ -240,11 +242,24 @@ const NAV_ICONS = {
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   logout: '<path d="M9 21H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
   check: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9z"/><path d="m9 14 2 2 4-4"/>',
+  tag: '<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
   chevron: '<path d="m15 6-6 6 6 6"/>',
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
   list: '<path d="m3 6 1.5 1.5L7 5"/><path d="m3 12 1.5 1.5L7 11"/><path d="m3 18 1.5 1.5L7 17"/><path d="M11 6h10"/><path d="M11 12h10"/><path d="M11 18h10"/>',
   pack: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/><path d="m7.5 5.5 9 5"/>',
 };
+
+// Ikon status besar di kotak hasil (pengganti emoji).
+const STATUS_ICONS = {
+  ok: '<circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.8L16 9.5"/>',
+  warn: '<path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5"/><path d="M12 17.5v.01"/>',
+  err: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6"/><path d="m15 9-6 6"/>',
+  retur: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+  late: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+};
+function statusIcon(kind) {
+  return `<svg class="status-ico status-ico-${kind}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${STATUS_ICONS[kind] || STATUS_ICONS.ok}</svg>`;
+}
 
 function navIcon(name) {
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NAV_ICONS[name] || ''}</svg>`;
@@ -362,7 +377,7 @@ function renderAppShell(activeKey) {
     return;
   }
 
-  const items = NAV_ITEMS.filter((i) => i.roles.includes(user.role));
+  const items = NAV_ITEMS.filter((i) => i.roles.includes(user.role)).sort((x, y) => x.group - y.group);
   const name = escapeHtmlShell(user.full_name);
   const role = ROLE_LABEL[user.role] || user.role;
   const brand = `<div class="brand"><span class="brand-mark">${navIcon('pack')}</span><span class="brand-text">Flowmua</span></div>`;
@@ -374,7 +389,7 @@ function renderAppShell(activeKey) {
   let navHtml = '';
   let prevGroup = null;
   for (const i of items) {
-    if (prevGroup !== null && i.group !== prevGroup) navHtml += '<div class="side-gap"></div>';
+    if (i.group !== prevGroup && items.length > 2) navHtml += `<div class="side-label">${NAV_GROUP_LABELS[i.group] || ''}</div>`;
     prevGroup = i.group;
     navHtml += link(i);
   }
@@ -445,7 +460,7 @@ function ensureChangePasswordModal() {
       <div class="modal-header">
         <div>
           <div class="modal-title">Ganti Password</div>
-          <div class="modal-subtitle">Ubah password akun kamu sendiri</div>
+          <div class="modal-subtitle">Ubah password akun Anda</div>
         </div>
         <button class="modal-close" onclick="closeChangePasswordModal()">&times;</button>
       </div>
@@ -528,5 +543,5 @@ async function submitChangePassword() {
 }
 
 function confirmLogout() {
-  if (confirm('Yakin mau keluar?')) logout();
+  if (confirm('Keluar dari akun?')) logout();
 }

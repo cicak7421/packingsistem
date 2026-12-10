@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#ffffff">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <script>(function(){try{var t=localStorage.getItem("flowmua_theme_v2");if(!t)t="light";if(t==="dark")document.documentElement.setAttribute("data-theme","dark")}catch(e){}})()</script>
-<link rel="stylesheet" href="css/style.css?v=2b18e517">
+<link rel="stylesheet" href="css/style.css?v=2ee34d02">
 <!-- Font dimuat NON-blocking (tampilan langsung muncul pakai font sistem, lalu ganti mulus begitu font siap) -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"></noscript>
@@ -18,8 +18,8 @@
 <div id="appShell"></div>
 <script>(function(){var errs=[];addEventListener('error',function(e){var t=e.target;errs.push(t&&t.src?'Gagal memuat '+t.src.split('?')[0].replace(location.origin,''):(e.message||'error'));},true);addEventListener('unhandledrejection',function(e){errs.push(String(e.reason&&e.reason.message||e.reason));});setTimeout(function(){var s=document.getElementById('appShell');if(!s||s.firstElementChild)return;var b=document.createElement('div');b.style.cssText='position:fixed;inset:0;z-index:9999;background:#fff;display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,sans-serif';b.innerHTML='<div style="max-width:420px;text-align:center"><h2 style="margin:0 0 8px">Halaman gagal dimuat</h2><p style="color:#555;margin:0 0 14px">Coba muat ulang. Kalau tetap kosong, reset sesi lalu login lagi.</p><pre id="wdErr" style="text-align:left;background:#f4f4f6;padding:10px;border-radius:8px;font-size:12px;white-space:pre-wrap;max-height:120px;overflow:auto"></pre><button id="wdReload" style="padding:10px 16px;margin:4px;border:0;border-radius:8px;background:#1b2ab4;color:#fff;cursor:pointer">Muat ulang</button><button id="wdReset" style="padding:10px 16px;margin:4px;border:1px solid #ccc;border-radius:8px;background:#fff;cursor:pointer">Reset sesi &amp; login ulang</button></div>';document.body.appendChild(b);document.getElementById('wdErr').textContent=errs.length?errs.slice(0,5).join('\n'):'(tidak ada error tercatat)';document.getElementById('wdReload').onclick=function(){location.reload();};document.getElementById('wdReset').onclick=function(){try{localStorage.clear();}catch(e){}try{sessionStorage.clear();}catch(e){}location.href='/login.html';};},4000);})();</script>
 
-<script src="js/api.js?v=326b59e2"></script>
-<script src="js/ui.js?v=20a598de"></script>
+<script src="js/api.js?v=87807133"></script>
+<script src="js/ui.js?v=31fbae2c"></script>
 <script>renderAppShell((function(){var t=new URLSearchParams(location.search).get('tab');return ['import','kirim-pesanan','cek-status','export','performance','affiliate','estimasi','konfigurasi','retur','todo','users'].indexOf(t)>-1?t:'dashboard'})());</script>
 
 <div class="container-wide">
@@ -34,7 +34,7 @@
       <div class="stat-card has-icon stat-danger stat-card-click" id="statCardTelat" onclick="setDashboardStatus('telat')">
         <span class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
         <div class="stat-value" id="countTelat">-</div>
-        <div class="stat-label">Telat Kirim <span class="hint" id="telatStatLabelHint"></span></div>
+        <div class="stat-label">Terlambat Dikirim <span class="hint" id="telatStatLabelHint"></span></div>
       </div>
       <div class="stat-card has-icon stat-warn stat-card-click active" id="statCardBelum" onclick="setDashboardStatus('belum_packing')">
         <span class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/></svg></span>
@@ -54,12 +54,12 @@
     </div>
 
     <div class="card">
-      <div class="card-title">Ringkasan per jasa kirim <span class="hint">klik untuk filter sesuai status di atas</span></div>
+      <div class="card-title">Per jasa kirim <span class="hint">Klik untuk memfilter</span></div>
       <div id="courierChips" class="courier-chip-row"><div class="empty-state">Memuat...</div></div>
     </div>
 
     <div class="card">
-      <div class="card-title" id="ordersCardTitle">Pesanan belum packing <span class="hint">(urut pesanan terlama)</span></div>
+      <div class="card-title" id="ordersCardTitle">Pesanan belum packing <span class="hint">Terlama di atas</span></div>
       <div class="orders-filter-row">
         <input type="text" id="ordersSearchInput" class="search-input" placeholder="Cari No. Resi / No. Pesanan..." style="min-width:240px;" oninput="onOrdersSearchInput()" onkeydown="if(event.key==='Enter'){event.preventDefault(); onOrdersSearchInput(true);}">
         <select id="courierFilterSelect" onchange="onCourierFilterChange()">
@@ -104,28 +104,28 @@
 
   <div id="panel-import" style="display:none;">
     <h1 class="page-title">Import Pesanan</h1>
-    <p class="page-subtitle">Upload file export "Export Order Package" dari marketplace untuk ditambahkan ke sistem. Toko &amp; platform terbaca otomatis dari file. Pesanan Advance Fulfilment diimport dari PDF batch resinya (kartu di bawah).</p>
+    <p class="page-subtitle">Upload file "Export Order Package" dari marketplace. Toko dan platform terbaca otomatis dari file.</p>
     <div class="card">
       <label>File pesanan (.xlsx / .xlsm hasil export "Export Order Package")</label>
       <input type="file" id="fileInput" accept=".xlsx,.xlsm">
       <label id="timpaWrap" style="display:none; margin:10px 0; font-weight:normal; cursor:pointer;">
         <input type="checkbox" id="timpaCheck" style="width:auto; margin:0 6px 0 0; vertical-align:middle;">
-        <b>Timpa data lama</b> <span class="hint">(khusus admin) &mdash; semua data pesanan yang sudah ada diganti dengan isi file ini, termasuk yang sudah packing/dikirim. Status packing &amp; resi tetap.</span>
+        <b>Timpa data lama</b> <span class="hint">Khusus admin. Data pesanan yang sudah ada diganti dengan isi file ini; status packing dan resi tidak berubah.</span>
       </label>
       <button class="btn" onclick="doImport()">Import Sekarang</button>
       <div id="importResult"></div>
     </div>
     <div class="card">
       <div class="card-title">Advance Fulfilment <span class="hint">PDF batch resi</span></div>
-      <p class="hint" style="margin-bottom:12px;">Upload PDF batch resi Advance Fulfilment (satu halaman = satu resi). No. pesanan, no. resi, SKU, alamat, penerima, dan pengirim dibaca otomatis dari resi. Harga diisi "-" karena gak ada di resi. Pilih file lalu klik <b>Import Sekarang</b>: resi langsung dibaca dan disimpan sekali jalan.</p>
+      <p class="hint" style="margin-bottom:12px;">Upload PDF batch resi Advance Fulfilment (satu halaman satu resi). Data pesanan dibaca dari resi dan langsung disimpan. Harga diisi "-" karena tidak tercantum di resi.</p>
       <label for="afFileInput">File batch resi (.pdf)</label>
       <input type="file" id="afFileInput" accept=".pdf,application/pdf">
       <button class="btn" id="afReadBtn" onclick="afReadPdf()">Import Sekarang</button>
       <div id="afResult"></div>
     </div>
     <div class="card">
-      <div class="card-title">Gak ada file export?</div>
-      <p class="hint" style="margin-bottom:12px;">Pesanan bisa juga ditambahkan satu-satu secara manual — cocok buat pesanan COD atau pesanan dari platform yang belum ada file export-nya.</p>
+      <div class="card-title">Input manual</div>
+      <p class="hint" style="margin-bottom:12px;">Untuk pesanan COD atau dari platform yang tidak menyediakan file export.</p>
       <button class="btn-outline" style="width:auto;" onclick="openManualOrderForm()">+ Input Manual</button>
     </div>
   </div>
@@ -149,7 +149,7 @@
           </div>
           <div>
             <label for="moNoResi">No. Resi</label>
-            <input id="moNoResi" type="text" placeholder="Isi kalau sudah ada">
+            <input id="moNoResi" type="text" placeholder="Isi jika sudah ada">
           </div>
         </div>
         <div class="field-row">
@@ -207,7 +207,7 @@
         <div class="check-row">
           <label class="check-row-label">
             <input type="checkbox" id="moIsAffiliate" onchange="toggleAffiliateFields()">
-            Pesanan affiliate <span class="hint">(kiriman gratis/sample ke affiliate, bukan jual-beli biasa)</span>
+            Pesanan affiliate <span class="hint">Kiriman sampel untuk affiliate, bukan penjualan</span>
           </label>
         </div>
         <div id="moAffiliateFields" style="display:none; margin-top:12px;">
@@ -239,12 +239,12 @@
   </div>
 
   <div id="panel-kirim-pesanan" style="display:none;">
-    <h1 class="page-title">Kirim Pesanan</h1>
-    <p class="page-subtitle">Khusus Admin. Upload file export marketplace untuk menandai pesanan yang sudah dikirim — sistem otomatis cocokkan tiap No. Pesanan ke database.</p>
+    <h1 class="page-title">Tandai Dikirim</h1>
+    <p class="page-subtitle">Upload file export marketplace untuk menandai pesanan yang sudah dikirim. Khusus admin.</p>
     <div class="card">
       <label>File pesanan yang sudah dikirim (.xlsx / .xlsm hasil export marketplace)</label>
       <input type="file" id="kirimPesananFileInput" accept=".xlsx,.xlsm">
-      <label style="margin-top:12px;">Packing oleh <span class="hint">(opsional — isi kalau semua pesanan di file ini di-packing oleh 1 orang yang sama, biar gak tampil "N/A" di Tracking)</span></label>
+      <label style="margin-top:12px;">Packing oleh <span class="hint">Opsional. Isi jika semua pesanan di file ini dipacking oleh satu orang.</span></label>
       <select id="kirimPesananPackerSelect">
         <option value="">-- Tidak diisi (biarkan N/A kalau belum pernah discan) --</option>
       </select>
@@ -252,7 +252,7 @@
       <div id="kirimPesananResult"></div>
     </div>
     <div class="card" id="kirimPesananFailedCard" style="display:none;">
-      <div class="card-title">Pesanan Gagal Ditandai Dikirim <span class="hint">(No. Pesanan tidak ditemukan di database)</span></div>
+      <div class="card-title">Pesanan gagal ditandai <span class="hint">No. Pesanan tidak ditemukan</span></div>
       <button class="btn-outline" style="width:auto; margin-bottom:12px;" onclick="downloadKirimPesananFailed()">Unduh Data Gagal (Excel)</button>
       <div class="table-wrap">
         <table>
@@ -264,8 +264,8 @@
   </div>
 
   <div id="panel-cek-status" style="display:none;">
-    <h1 class="page-title">Tracking Pengiriman</h1>
-    <p class="page-subtitle">Cari No. Pesanan / No. Resi buat lacak status pengiriman terbaru dari kurir.</p>
+    <h1 class="page-title">Lacak Paket</h1>
+    <p class="page-subtitle">Lacak status pengiriman terbaru berdasarkan No. Pesanan atau No. Resi.</p>
     <div class="card">
       <label>No. Pesanan / No. Resi</label>
       <div class="field-row">
@@ -278,17 +278,17 @@
 
   <div id="panel-export" style="display:none;">
     <h1 class="page-title">Export Data</h1>
-    <p class="page-subtitle">Download data pesanan ke Excel berdasarkan rentang tanggal import (maksimal 1 bulan).</p>
+    <p class="page-subtitle">Download data pesanan ke Excel berdasarkan tanggal import.</p>
     <div class="card">
       <label>Rentang tanggal</label>
       <div class="cal-popup-wrap">
         <button type="button" class="date-range-trigger" id="exportRangeTrigger" onclick="toggleCalPopup('export')">
           <span id="exportRangeText">Pilih tanggal</span>
-          <span class="cal-icon">📅</span>
+          <span class="cal-icon"><svg class="ico-cal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17"/><path d="M8 3v4"/><path d="M16 3v4"/></svg></span>
         </button>
         <div class="cal-popup" id="calPopup-export" style="display:none;"></div>
       </div>
-      <div class="hint" style="margin:6px 0 14px;">Rentang maksimal 31 hari (1 bulan) dalam sekali export.</div>
+      <div class="hint" style="margin:6px 0 14px;">Maksimal 31 hari per export.</div>
       <button class="btn" onclick="doExport()">Export ke Excel</button>
       <div id="exportResult"></div>
     </div>
@@ -296,14 +296,14 @@
 
   <div id="panel-performance" style="display:none;">
     <h1 class="page-title">Performa Packing</h1>
-    <p class="page-subtitle">Pantau produktivitas packing per orang, dan tren dari waktu ke waktu.</p>
+    <p class="page-subtitle">Produktivitas packing per orang dan tren harian tim.</p>
 
     <div class="perf-toolbar">
       <button class="perf-chip" id="chip-realtime" onclick="setPerfPreset('realtime')"><span class="dot-live"></span>Real Time</button>
       <button class="perf-chip" id="chip-yesterday" onclick="setPerfPreset('yesterday')">Yesterday</button>
       <button class="perf-chip" id="chip-month" onclick="setPerfPreset('month')">1 Month</button>
       <div class="cal-popup-wrap">
-        <button class="perf-chip" id="chip-custom" onclick="toggleCalPopup('perf')">📅 Pilih Tanggal</button>
+        <button class="perf-chip" id="chip-custom" onclick="toggleCalPopup('perf')"><svg class="ico-cal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17"/><path d="M8 3v4"/><path d="M16 3v4"/></svg>Pilih Tanggal</button>
         <div class="cal-popup" id="calPopup-perf" style="display:none;"></div>
       </div>
       <span class="perf-range-label" id="perfRangeLabel"></span>
@@ -331,35 +331,35 @@
       </div>
       <div class="stat-card">
         <div class="stat-value" id="perfTotalSemua">-</div>
-        <div class="stat-label">Total Semua Paket <span class="hint">(sudah + belum packing)</span></div>
+        <div class="stat-label">Total Paket <span class="hint">Sudah dan belum packing</span></div>
       </div>
     </div>
 
     <div class="card">
-      <div class="card-title">Ranking Packer <span class="hint">(urut dari yang paling banyak packing)</span></div>
+      <div class="card-title">Peringkat Packer</div>
       <div id="perfLeaderboard"><div class="empty-state">Memuat data...</div></div>
     </div>
 
     <div class="card">
-      <div class="card-title">Detail per Jasa Kirim <span class="hint">(packing apa aja di periode ini)</span></div>
+      <div class="card-title">Per Jasa Kirim</div>
       <div id="perfCourierBreakdown"><div class="empty-state">Memuat data...</div></div>
     </div>
 
     <div class="card">
-      <div class="card-title">Tren Harian <span class="hint">(total packing seluruh tim per hari)</span></div>
+      <div class="card-title">Tren Harian <span class="hint">Total packing tim per hari</span></div>
       <div class="trend-chart-wrap"><div class="trend-chart" id="perfTrendChart"></div></div>
     </div>
   </div>
 
   <div id="panel-affiliate" style="display:none;">
     <h1 class="page-title">Affiliate</h1>
-    <p class="page-subtitle">Pantau pengeluaran ongkos kirim buat affiliate/influencer per bulan, dan motif produk yang paling sering dikirim.</p>
+    <p class="page-subtitle">Biaya ongkos kirim affiliate per bulan dan motif produk yang paling sering dikirim.</p>
 
     <div class="perf-toolbar">
       <button class="perf-chip" id="chip-aff-this_month" onclick="setAffiliatePreset('this_month')">Bulan Ini</button>
       <button class="perf-chip" id="chip-aff-last_month" onclick="setAffiliatePreset('last_month')">Bulan Lalu</button>
       <div class="cal-popup-wrap">
-        <button class="perf-chip" id="chip-aff-custom" onclick="toggleCalPopup('affiliate')">📅 Pilih Tanggal</button>
+        <button class="perf-chip" id="chip-aff-custom" onclick="toggleCalPopup('affiliate')"><svg class="ico-cal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17"/><path d="M8 3v4"/><path d="M16 3v4"/></svg>Pilih Tanggal</button>
         <div class="cal-popup" id="calPopup-affiliate" style="display:none;"></div>
       </div>
       <span class="perf-range-label" id="affiliateRangeLabel"></span>
@@ -381,38 +381,38 @@
     </div>
 
     <div class="card">
-      <div class="card-title">Rekap per Affiliate <span class="hint">(klik nama buat lihat detail pesanan & motif)</span></div>
+      <div class="card-title">Rekap per Affiliate <span class="hint">Klik nama untuk melihat detail</span></div>
       <div id="affiliateLeaderboard"><div class="empty-state">Memuat data...</div></div>
     </div>
 
     <div class="card">
-      <div class="card-title">Motif Produk Paling Sering Dikirim <span class="hint">(gabungan seluruh affiliate di periode ini)</span></div>
+      <div class="card-title">Motif Paling Sering Dikirim</div>
       <div id="affiliateMotifBreakdown"><div class="empty-state">Memuat data...</div></div>
     </div>
   </div>
 
   <div id="panel-konfigurasi" style="display:none;">
-    <h1 class="page-title">Konfigurasi Harga</h1>
-    <p class="page-subtitle">Pengaturan buat hitung Estimasi Penghasilan pesanan Advance Fulfilment / advance shipment (pengiriman cepat), yaitu pesanan yang harganya tidak ada di resi. Berlaku buat semua user dan buat hasil export Excel.</p>
+    <h1 class="page-title">Harga &amp; Potongan</h1>
+    <p class="page-subtitle">Potongan dan harga per SKU untuk estimasi penghasilan pesanan Advance Fulfilment, yang harganya tidak tercantum di resi. Berlaku untuk semua akun dan export Excel.</p>
 
     <div class="card">
       <div class="card-title">Potongan advance shipment</div>
       <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
-        <label for="konfigPotongan" style="margin:0;">Potongan <span class="hint">(% dari harga SKU)</span></label>
+        <label for="konfigPotongan" style="margin:0;">Potongan <span class="hint">% dari harga SKU</span></label>
         <input type="number" id="konfigPotongan" min="0" max="100" step="0.1" value="26" style="width:100px; margin:0;" onkeydown="if(event.key==='Enter'){event.preventDefault(); saveKonfigPotongan();}">
         <span>%</span>
         <button type="button" class="btn" style="width:auto; margin:0;" onclick="saveKonfigPotongan()">Simpan</button>
         <span class="hint" id="konfigPotonganMsg"></span>
       </div>
-      <div class="hint" style="margin-top:8px;">Cuma berlaku buat pesanan yang harganya dihitung dari SKU.</div>
+      <div class="hint" style="margin-top:8px;">Hanya berlaku untuk pesanan yang harganya dihitung dari SKU.</div>
     </div>
 
     <div class="card">
-      <div class="card-title">Harga per SKU <span class="hint">(advance shipment / pengiriman cepat)</span></div>
+      <div class="card-title">Harga per SKU</div>
       <div style="display:flex; align-items:flex-end; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
-        <div><label for="konfigSku" style="display:block;">Kode SKU</label><input type="text" id="konfigSku" placeholder="contoh: PKT50-SP35M" style="width:210px; margin:0;" autocomplete="off"></div>
+        <div><label for="konfigSku" style="display:block;">Kode SKU</label><input type="text" id="konfigSku" placeholder="Contoh: PKT50-SP35M" style="width:210px; margin:0;" autocomplete="off"></div>
         <div><label for="konfigPrice" style="display:block;">Harga satuan (Rp)</label><input type="number" id="konfigPrice" min="0" step="1" placeholder="136000" style="width:150px; margin:0;"></div>
-        <div><label for="konfigNote" style="display:block;">Catatan <span class="hint">(opsional)</span></label><input type="text" id="konfigNote" maxlength="120" style="width:220px; margin:0;" autocomplete="off"></div>
+        <div><label for="konfigNote" style="display:block;">Catatan <span class="hint">Opsional</span></label><input type="text" id="konfigNote" maxlength="120" style="width:220px; margin:0;" autocomplete="off"></div>
         <button type="button" class="btn" style="width:auto; margin:0;" onclick="saveKonfigPrice()">Simpan harga</button>
       </div>
       <div class="hint" id="konfigPriceMsg" style="margin-bottom:10px;"></div>
@@ -429,7 +429,8 @@
 
   <div id="panel-estimasi" style="display:none;">
     <h1 class="page-title">Estimasi Penghasilan</h1>
-    <p class="page-subtitle">Perkiraan penghasilan dari pesanan, direkap per hari dan per bulan berdasarkan waktu pesanan dibuat (kalau kosong, dipakai tanggal import pertama). Pesanan yang masuk setelah jam 22:30 WIB dihitung ke hari berikutnya. Pesanan Advance Fulfilment (tanpa harga di resi) dihitung otomatis dari harga per SKU lalu dikurangi potongan (diatur di menu Konfigurasi Harga); pesanan affiliate tidak dihitung. Pesanan <b>retur</b> dihitung Rp0 dan nilainya dicatat terpisah (kolom Retur, juga di file Excel).</p>
+    <p class="page-subtitle">Perkiraan penghasilan harian dan bulanan berdasarkan waktu pesanan dibuat.</p>
+    <details class="page-help"><summary>Cara kerja</summary><ul><li>Pesanan yang masuk setelah pukul 22.30 WIB dihitung ke hari berikutnya.</li><li>Jika waktu pesanan kosong, dipakai tanggal import pertama.</li><li>Pesanan Advance Fulfilment dihitung dari harga per SKU dikurangi potongan. Atur di menu Harga &amp; Potongan.</li><li>Pesanan affiliate tidak dihitung.</li><li>Pesanan retur dihitung Rp0. Nilainya ditampilkan terpisah di kolom Retur dan di file Excel.</li></ul></details>
 
     <div class="perf-toolbar">
       <button class="perf-chip" id="chip-est-today" onclick="setEstimasiPreset('today')">Hari Ini</button>
@@ -437,7 +438,7 @@
       <button class="perf-chip" id="chip-est-this_month" onclick="setEstimasiPreset('this_month')">Bulan Ini</button>
       <button class="perf-chip" id="chip-est-last_month" onclick="setEstimasiPreset('last_month')">Bulan Lalu</button>
       <div class="cal-popup-wrap">
-        <button class="perf-chip" id="chip-est-custom" onclick="toggleCalPopup('estimasi')">📅 Pilih Tanggal</button>
+        <button class="perf-chip" id="chip-est-custom" onclick="toggleCalPopup('estimasi')"><svg class="ico-cal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17"/><path d="M8 3v4"/><path d="M16 3v4"/></svg>Pilih Tanggal</button>
         <div class="cal-popup" id="calPopup-estimasi" style="display:none;"></div>
       </div>
       <span class="perf-range-label" id="estimasiRangeLabel"></span>
@@ -445,7 +446,7 @@
 
     <div class="card" style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
       <span>Potongan advance shipment: <b id="estPotonganInfo">-</b></span>
-      <a href="/dashboard.html?tab=konfigurasi" class="hint">Ubah potongan &amp; harga SKU di Konfigurasi Harga &rarr;</a>
+      <a href="/dashboard.html?tab=konfigurasi" class="hint">Ubah di Harga &amp; Potongan</a>
     </div>
 
     <div class="stat-row">
@@ -476,22 +477,22 @@
     </div>
 
     <div class="card">
-      <div class="card-title">Rekap Harian <span class="hint">(klik satu hari buat lihat pesanannya)</span></div>
+      <div class="card-title">Rekap Harian <span class="hint">Klik tanggal untuk melihat pesanan</span></div>
       <div id="estDayTable"><div class="empty-state">Memuat data...</div></div>
     </div>
 
     <div class="card" id="estExportCard">
       <div class="card-title">Export Estimasi ke Excel</div>
-      <p class="hint" style="margin:0 0 12px;">Pilih rentang tanggal pesanan sendiri (bebas dari periode yang lagi tampil di atas). Di file Excel, tiap hari otomatis dipisah jadi sheet sendiri (contoh: <b>2026-11-21</b>, <b>2026-11-20</b>), plus sheet <b>Orders</b> (semua), <b>Daily Summary</b>, dan <b>Retur</b> (barang retur yang <b>divalidasi CS</b> di rentang tanggal ini, apa pun tanggal pesanannya). Baris pesanan retur ditandai merah dan penghasilannya dipotong di tanggal pesanannya.</p>
+      <p class="hint" style="margin:0 0 12px;">File Excel berisi satu sheet per hari, ditambah sheet Orders, Daily Summary, dan Retur. Sheet Retur memuat retur yang divalidasi CS dalam rentang ini. Pesanan retur ditandai merah dan penghasilannya dipotong pada tanggal pesanannya.</p>
       <label>Rentang tanggal export</label>
       <div class="cal-popup-wrap">
         <button type="button" class="date-range-trigger" id="estExportRangeTrigger" onclick="toggleCalPopup('estexport')">
           <span id="estExportRangeText">Pilih tanggal</span>
-          <span class="cal-icon">📅</span>
+          <span class="cal-icon"><svg class="ico-cal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17"/><path d="M8 3v4"/><path d="M16 3v4"/></svg></span>
         </button>
         <div class="cal-popup" id="calPopup-estexport" style="display:none;"></div>
       </div>
-      <div class="hint" style="margin:6px 0 14px;">Rentang maksimal 31 hari (1 bulan) dalam sekali export.</div>
+      <div class="hint" style="margin:6px 0 14px;">Maksimal 31 hari per export.</div>
       <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
         <label for="estExportSort" style="margin:0;"><b>Urutkan</b></label>
         <select id="estExportSort" style="width:auto; min-width:230px; margin:0;">
@@ -506,7 +507,7 @@
 
     <div class="card">
       <div class="card-title"><span id="estDetailTitle">Detail Pesanan</span></div>
-      <div class="hint" style="margin-bottom:10px;">Kolom <b>Input CS</b>: merah = belum diinput tim CS, hijau = sudah. Klik tandanya buat mengubah.</div>
+      <div class="hint" style="margin-bottom:10px;">Kolom Input CS: merah berarti belum diinput tim CS, hijau berarti sudah. Klik tanda untuk mengubah.</div>
       <div class="hint" id="estCsHint" style="margin-bottom:10px; color:var(--danger);"></div>
       <div id="estDetailFilter" style="display:none; margin-bottom:10px;"></div>
       <div class="table-wrap">
@@ -527,28 +528,29 @@
 
   <div id="panel-retur" style="display:none;">
     <h1 class="page-title">Retur</h1>
-    <p class="page-subtitle">Paket yang balik ke gudang. Tim packing mencatatnya lewat <b>Scan Packing &rarr; mode Retur</b> (cukup scan resi). Stok <b>belum</b> berubah sampai admin/CS <b>memvalidasi</b> di daftar bawah: isi per SKU berapa pcs yang <b>balik</b> dan berapa yang <b>rusak</b> &mdash; yang masuk Inventory = balik &minus; rusak. Kalau ada yang kurang / rusak, hasilnya <b>Tidak sesuai</b> dan wajib diisi kenapa. <b>Retur sebagian?</b> Klik <b>Pilih produk</b> lalu centang produk (dan jumlah pcs) yang diretur saja &mdash; produk lain tetap dihitung penghasilan. Alasan retur diisi di sini dan tidak terlihat oleh akun packing. Produk yang diretur otomatis tidak dihitung di Estimasi Penghasilan.</p>
+    <p class="page-subtitle">Paket yang kembali ke gudang. Stok baru berubah setelah retur divalidasi.</p>
+    <details class="page-help"><summary>Cara kerja</summary><ul><li>Tim packing mencatat retur lewat Scan Packing, mode Retur.</li><li>Admin atau CS memvalidasi dengan mengisi jumlah barang yang kembali dan yang rusak per SKU. Stok yang masuk adalah jumlah kembali dikurangi yang rusak.</li><li>Jika ada barang yang kurang atau rusak, hasilnya Tidak Sesuai dan alasannya wajib diisi.</li><li>Retur sebagian: klik Pilih Produk, lalu centang produk yang diretur. Produk lain tetap dihitung sebagai penghasilan.</li><li>Alasan retur hanya terlihat oleh admin dan CS.</li></ul></details>
 
     <div id="returNotice"></div>
 
     <div class="stat-row stat-row-4">
       <div class="stat-card"><div class="stat-value" id="returTotal" style="color:var(--danger);">-</div><div class="stat-label">Pesanan Retur</div></div>
-      <div class="stat-card"><div class="stat-value" id="returNilai">-</div><div class="stat-label">Nilai Retur <span class="hint">(tidak jadi penghasilan)</span></div></div>
+      <div class="stat-card"><div class="stat-value" id="returNilai">-</div><div class="stat-label">Nilai Retur</div></div>
       <div class="stat-card"><div class="stat-value" id="returMenunggu" style="color:var(--warn);">-</div><div class="stat-label">Menunggu Validasi</div></div>
-      <div class="stat-card"><div class="stat-value"><span id="returSesuai" style="color:var(--ok);">-</span> <span class="hint">/</span> <span id="returTidakSesuai">-</span></div><div class="stat-label">Sesuai <span class="hint">(stok masuk)</span> / Tidak Sesuai</div></div>
+      <div class="stat-card"><div class="stat-value"><span id="returSesuai" style="color:var(--ok);">-</span> <span class="hint">/</span> <span id="returTidakSesuai">-</span></div><div class="stat-label">Sesuai / Tidak Sesuai</div></div>
     </div>
 
     <div class="card">
       <div class="card-title">Catat retur manual</div>
       <div class="retur-form" style="grid-template-columns:1fr 1fr;">
-        <div><label for="returValue">No. Resi / No. Pesanan</label><input id="returValue" type="text" placeholder="Ketik atau scan pakai scanner USB" onkeydown="if(event.key==='Enter'){event.preventDefault(); submitReturManual();}"></div>
+        <div><label for="returValue">No. Resi / No. Pesanan</label><input id="returValue" type="text" placeholder="Ketik atau scan dengan scanner USB" onkeydown="if(event.key==='Enter'){event.preventDefault(); submitReturManual();}"></div>
         <div><label for="returAlasan">Alasan</label><select id="returAlasan"></select></div>
       </div>
       <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px;">
         <input id="returCatatan" type="text" maxlength="300" placeholder="Catatan (opsional)" style="flex:1; min-width:200px; margin:0;">
         <button type="button" class="btn" id="returSubmitBtn" style="width:auto; margin:0;" onclick="submitReturManual()">Catat Retur</button>
       </div>
-      <div class="hint" style="margin-top:8px;">Retur yang dicatat di sini juga masuk daftar sebagai <b>menunggu validasi</b> &mdash; detail barang (pcs balik / rusak) diisi saat validasi, dan stok baru berubah setelah itu.</div>
+      <div class="hint" style="margin-top:8px;">Retur yang dicatat di sini masuk ke daftar dengan status menunggu validasi. Stok berubah setelah divalidasi.</div>
       <div class="hint" id="returMsg" style="margin-top:4px;"></div>
     </div>
 
@@ -559,11 +561,11 @@
         <div class="cal-popup-wrap" style="display:inline-block;">
           <button type="button" class="date-range-trigger" id="returRangeTrigger" style="width:auto; min-width:250px; margin:0;" onclick="toggleCalPopup('retur')">
             <span id="returRangeText">Pilih tanggal</span>
-            <span class="cal-icon">📅</span>
+            <span class="cal-icon"><svg class="ico-cal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17"/><path d="M8 3v4"/><path d="M16 3v4"/></svg></span>
           </button>
           <div class="cal-popup" id="calPopup-retur" style="display:none;"></div>
         </div>
-        <button type="button" class="btn-outline" id="returExportBtn" style="width:auto; margin:0; padding:8px 14px;" onclick="exportReturExcel()" title="Download daftar retur di rentang tanggal ini (semua halaman) sebagai Excel">Export ke Excel</button>
+        <button type="button" class="btn-outline" id="returExportBtn" style="width:auto; margin:0; padding:8px 14px;" onclick="exportReturExcel()" title="Download semua retur dalam rentang tanggal ini ke Excel">Export ke Excel</button>
         <span class="hint" id="returExportMsg"></span>
       </div>
       <div class="table-wrap">
@@ -583,8 +585,8 @@
   </div>
 
   <div id="panel-todo" style="display:none;">
-    <h1 class="page-title">To-Do CS</h1>
-    <p class="page-subtitle">Tugas yang dioper antar CS: paket hilang, komplain, follow up, dan lainnya. Cuma bisa dilihat akun <b>CS</b> dan <b>admin</b>. Centang kalau sudah beres, tulis catatan biar CS berikutnya tahu sampai mana, dan oper ke CS lain kalau perlu dilanjutkan.</p>
+    <h1 class="page-title">Tugas CS</h1>
+    <p class="page-subtitle">Tugas tindak lanjut tim CS, seperti paket hilang dan komplain. Hanya terlihat oleh CS dan admin.</p>
 
     <div id="todoNotice"></div>
 
@@ -609,7 +611,7 @@
           </div>
         </div>
       </div>
-      <textarea id="todoCatatan" rows="2" maxlength="1000" placeholder="Catatan (opsional): kronologi, sudah dihubungi lewat chat, dll."></textarea>
+      <textarea id="todoCatatan" rows="2" maxlength="1000" placeholder="Catatan (opsional): kronologi, kanal yang sudah dihubungi, dan sebagainya"></textarea>
       <div class="todo-add-actions">
         <span class="hint" id="todoMsg"></span>
         <button type="button" class="btn" id="todoSubmitBtn" style="width:auto; margin:0;" onclick="submitTodo()">+ Tambah Tugas</button>
@@ -631,7 +633,7 @@
   </div>
 
   <div id="panel-users" style="display:none;">
-    <h1 class="page-title">Kelola Akun</h1>
+    <h1 class="page-title">Akun Tim</h1>
     <p class="page-subtitle">Tambah, nonaktifkan, atau atur akses akun tim.</p>
     <div class="card">
       <div class="card-title">Tambah Akun Baru</div>
@@ -647,7 +649,7 @@
       <button class="btn" onclick="createUser()">Tambah Akun</button>
     </div>
     <div class="card">
-      <div class="card-title">Daftar Akun <span class="hint">(klik "Atur Akses" buat sesuaikan izin akun packing/inventory satu-satu)</span></div>
+      <div class="card-title">Daftar Akun</div>
       <div class="table-wrap">
         <table>
           <thead><tr><th>Username</th><th>Nama</th><th>Role</th><th>Status</th><th>Aksi</th></tr></thead>
@@ -721,10 +723,10 @@
   <div class="modal-box" id="orderDetailBox"></div>
 </div>
 
-<script src="js/afParser.js?v=870cb50f"></script>
-<script src="js/dashboard.js?v=0d9e514a"></script>
-<script src="js/todo.js?v=ddd94e3a"></script>
-<script src="js/retur.js?v=9a523a86"></script>
-<script src="js/liveSync.js?v=5d8e7efb"></script>
+<script src="js/afParser.js?v=b03e8f03"></script>
+<script src="js/dashboard.js?v=afb2c03b"></script>
+<script src="js/todo.js?v=870c203f"></script>
+<script src="js/retur.js?v=bd8832c3"></script>
+<script src="js/liveSync.js?v=40d98b2d"></script>
 </body>
 </html>

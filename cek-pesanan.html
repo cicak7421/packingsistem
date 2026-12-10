@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#ffffff">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <script>(function(){try{var t=localStorage.getItem("flowmua_theme_v2");if(!t)t="light";if(t==="dark")document.documentElement.setAttribute("data-theme","dark")}catch(e){}})()</script>
-<link rel="stylesheet" href="css/style.css?v=2b18e517">
+<link rel="stylesheet" href="css/style.css?v=2ee34d02">
 <!-- Font dimuat NON-blocking (tampilan langsung muncul pakai font sistem, lalu ganti mulus begitu font siap) -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"></noscript>
@@ -18,44 +18,44 @@
 <div id="appShell"></div>
 <script>(function(){var errs=[];addEventListener('error',function(e){var t=e.target;errs.push(t&&t.src?'Gagal memuat '+t.src.split('?')[0].replace(location.origin,''):(e.message||'error'));},true);addEventListener('unhandledrejection',function(e){errs.push(String(e.reason&&e.reason.message||e.reason));});setTimeout(function(){var s=document.getElementById('appShell');if(!s||s.firstElementChild)return;var b=document.createElement('div');b.style.cssText='position:fixed;inset:0;z-index:9999;background:#fff;display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,sans-serif';b.innerHTML='<div style="max-width:420px;text-align:center"><h2 style="margin:0 0 8px">Halaman gagal dimuat</h2><p style="color:#555;margin:0 0 14px">Coba muat ulang. Kalau tetap kosong, reset sesi lalu login lagi.</p><pre id="wdErr" style="text-align:left;background:#f4f4f6;padding:10px;border-radius:8px;font-size:12px;white-space:pre-wrap;max-height:120px;overflow:auto"></pre><button id="wdReload" style="padding:10px 16px;margin:4px;border:0;border-radius:8px;background:#1b2ab4;color:#fff;cursor:pointer">Muat ulang</button><button id="wdReset" style="padding:10px 16px;margin:4px;border:1px solid #ccc;border-radius:8px;background:#fff;cursor:pointer">Reset sesi &amp; login ulang</button></div>';document.body.appendChild(b);document.getElementById('wdErr').textContent=errs.length?errs.slice(0,5).join('\n'):'(tidak ada error tercatat)';document.getElementById('wdReload').onclick=function(){location.reload();};document.getElementById('wdReset').onclick=function(){try{localStorage.clear();}catch(e){}try{sessionStorage.clear();}catch(e){}location.href='/login.html';};},4000);})();</script>
 
-<script src="js/api.js?v=326b59e2"></script>
-<script src="js/ui.js?v=20a598de"></script>
+<script src="js/api.js?v=87807133"></script>
+<script src="js/ui.js?v=31fbae2c"></script>
 <script>renderAppShell('cek-pesanan');</script>
 
 <div class="container-wide">
   <h1 class="page-title">Cek &amp; Validasi Pesanan</h1>
-  <p class="page-subtitle">Scan atau ketik No. Resi / No. Pesanan untuk memeriksa kelengkapan data, SKU &amp; stok, lalu tandai pesanan sebagai tervalidasi. Paket yang sudah lewat batas waktu kirim ditandai merah.</p>
+  <p class="page-subtitle">Periksa kelengkapan data, SKU, dan stok pesanan, lalu tandai sebagai tervalidasi.</p>
 
   <div class="card">
     <div class="cv-lookup">
-      <input id="cvInput" type="text" placeholder="Scan / ketik No. Resi atau No. Pesanan, lalu Enter" autocomplete="off" autofocus>
+      <input id="cvInput" type="text" placeholder="Scan atau ketik No. Resi / No. Pesanan, lalu tekan Enter" autocomplete="off" autofocus>
       <button class="btn" onclick="cvLookup()">Cek</button>
     </div>
-    <div class="hint" style="margin-top:8px;">Scanner barcode USB langsung bisa dipakai di kolom ini (otomatis Enter).</div>
+    <div class="hint" style="margin-top:8px;">Scanner barcode USB bisa langsung dipakai di kolom ini.</div>
   </div>
 
   <div id="cvResult"></div>
 
   <div class="stat-row stat-row-4" id="lateStats">
     <div class="stat-card has-icon stat-danger stat-card-click" id="lateStatCritical" onclick="setLateLevel('critical')">
-      <span class="stat-icon">🔥</span>
+      <span class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5"/><path d="M12 17.5v.01"/></svg></span>
       <div class="stat-value" id="cntCritical">-</div>
       <div class="stat-label">Kritis <span class="hint" id="hintCritical"></span></div>
     </div>
     <div class="stat-card has-icon stat-danger stat-card-click active" id="lateStatAll" onclick="setLateLevel('all')">
-      <span class="stat-icon">🚨</span>
+      <span class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
       <div class="stat-value" id="cntLate">-</div>
-      <div class="stat-label">Telat Kirim <span class="hint" id="hintLate"></span></div>
+      <div class="stat-label">Terlambat <span class="hint" id="hintLate"></span></div>
     </div>
     <div class="stat-card has-icon stat-warn stat-card-click" id="lateStatSoon" onclick="setLateLevel('soon')">
-      <span class="stat-icon">⏳</span>
+      <span class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10"/><path d="M7 21h10"/><path d="M8 3v3a4 4 0 0 0 8 0V3"/><path d="M8 21v-3a4 4 0 0 1 8 0v3"/></svg></span>
       <div class="stat-value" id="cntSoon">-</div>
-      <div class="stat-label">Hampir Telat <span class="hint" id="hintSoon"></span></div>
+      <div class="stat-label">Hampir Terlambat <span class="hint" id="hintSoon"></span></div>
     </div>
   </div>
 
   <div class="card">
-    <div class="card-title" id="lateTitle">Paket telat kirim <span class="hint">(paling lama di atas — klik baris untuk dicek &amp; divalidasi)</span></div>
+    <div class="card-title" id="lateTitle">Paket terlambat dikirim <span class="hint">Terlama di atas. Klik baris untuk memeriksa.</span></div>
     <div class="cv-filter-row">
       <select id="latePackingFilter" onchange="loadLate(1)" style="width:auto; margin-bottom:0;">
         <option value="">Semua status packing</option>
@@ -83,6 +83,6 @@
   </div>
 </div>
 
-<script src="js/cek-pesanan.js?v=71989ad3"></script>
+<script src="js/cek-pesanan.js?v=9bc6626c"></script>
 </body>
 </html>

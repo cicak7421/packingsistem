@@ -20,7 +20,7 @@ function requireAuth(req, res, next) {
 function requireRole(...roles) {
   return (req, res, next) => {
     if (!req.user || !roles.includes(req.user.role)) {
-      return res.status(403).json({ error: 'Tidak punya akses untuk aksi ini' });
+      return res.status(403).json({ error: 'Akun ini tidak memiliki akses untuk tindakan ini.' });
     }
     next();
   };
@@ -66,7 +66,7 @@ function requirePermission(key) {
     }
     const perms = effectivePermissions(freshUser);
     if (!perms[key]) {
-      return res.status(403).json({ error: 'Akun kamu tidak punya izin untuk aksi ini. Hubungi admin.' });
+      return res.status(403).json({ error: 'Akun Anda tidak memiliki izin untuk tindakan ini. Hubungi admin.' });
     }
     next();
   };

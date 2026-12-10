@@ -15,7 +15,7 @@ function setScanMode(mode) {
   document.querySelectorAll('#modeSwitch button').forEach((b) => b.classList.toggle('active', b.dataset.mode === scanMode));
   document.getElementById('historyTitle').textContent = scanMode === 'retur' ? 'Riwayat retur hari ini' : 'Riwayat scan hari ini';
   document.getElementById('resultArea').innerHTML = '';
-  setScanStatus(scanMode === 'retur' ? 'Siap scan paket RETUR...' : 'Siap scan...');
+  setScanStatus(scanMode === 'retur' ? 'Siap scan paket retur...' : 'Siap scan...');
   loadHistory();
 }
 
@@ -196,7 +196,7 @@ async function submitRetur(value) {
   loadHistory();
   setTimeout(() => {
     scanning = true;
-    setScanStatus(scanMode === 'retur' ? 'Siap scan paket RETUR berikutnya...' : 'Siap scan berikutnya...');
+    setScanStatus(scanMode === 'retur' ? 'Siap scan paket retur berikutnya...' : 'Siap scan berikutnya...');
   }, 900);
 }
 
@@ -206,19 +206,19 @@ function escHtml(t) {
 
 function renderResult(status, message, order, speech, kind) {
   const area = document.getElementById('resultArea');
-  let cls = 'result-ok', icon = kind === 'retur' ? '↩️' : '✅';
-  if (status !== 'ok') { cls = 'result-danger'; icon = '⚠️'; }
+  let cls = 'result-ok', icon = statusIcon(kind === 'retur' ? 'retur' : 'ok');
+  if (status !== 'ok') { cls = 'result-danger'; icon = statusIcon('warn'); }
   // Paket telat (umur pesanan lewat batas kirim): kotak hasil jadi kuning-merah + peringatan jelas
   // supaya packer tahu paket ini harus ikut dikirim hari ini.
   const late = status === 'ok' && order && order.late && order.late.is_late ? order.late : null;
-  if (late) { cls = 'result-warn'; icon = late.level === 'critical' ? '🔥' : '🚨'; }
+  if (late) { cls = 'result-warn'; icon = statusIcon('late'); }
   area.innerHTML = `
     <div class="result-box ${cls}">
       <div class="icon">${icon}</div>
       <div class="msg">${escHtml(message)}</div>
-      ${speech ? `<div class="msg" style="font-size:1.25em;font-weight:700;margin-top:6px;">🔊 ${escHtml(speech.text)}</div>` : ''}
-      ${speech && speech.items && speech.items.length > 3 ? `<div class="sub" style="text-align:left;">${speech.items.map((i) => `• ${escHtml(i.code)} — ${escHtml(i.qtyText)}`).join('<br>')}</div>` : ''}
-      ${late ? `<div style="margin:6px 0 4px;"><span class="badge badge-late${late.level === 'critical' ? ' badge-critical' : ''}">${late.level === 'critical' ? 'KRITIS' : 'TELAT'} ${escHtml(late.age_label)}</span></div>` : ''}
+      ${speech ? `<div class="msg" style="font-size:1.25em;font-weight:700;margin-top:6px;">${escHtml(speech.text)}</div>` : ''}
+      ${speech && speech.items && speech.items.length > 3 ? `<div class="sub" style="text-align:left;">${speech.items.map((i) => `• ${escHtml(i.code)}: ${escHtml(i.qtyText)}`).join('<br>')}</div>` : ''}
+      ${late ? `<div style="margin:6px 0 4px;"><span class="badge badge-late${late.level === 'critical' ? ' badge-critical' : ''}">${late.level === 'critical' ? 'Kritis' : 'Terlambat'} ${escHtml(late.age_label)}</span></div>` : ''}
       ${order ? `<div class="sub">No. Pesanan: ${escHtml(order.no_pesanan)}<br>No. Resi: ${escHtml(order.no_resi || '-')}</div>` : ''}
     </div>
   `;
@@ -231,7 +231,7 @@ async function loadReturHistory() {
     if (scanMode !== 'retur') return;
     document.getElementById('todayCount').textContent = data.returs.length;
     if (data.ready === false) {
-      list.innerHTML = '<div class="empty-state">Fitur retur belum aktif: admin perlu menjalankan migration-retur.sql di Supabase dulu.</div>';
+      list.innerHTML = '<div class="empty-state">Fitur retur belum aktif. Hubungi admin untuk mengaktifkannya.</div>';
       return;
     }
     if (!data.returs.length) {
@@ -306,7 +306,7 @@ async function startScanner() {
   try {
     await loadQrLib();
   } catch (e) {
-    document.getElementById('reader').innerHTML = '<div class="empty-state">Scanner gagal dimuat (cek koneksi internet). Gunakan input manual di bawah.</div>';
+    document.getElementById('reader').innerHTML = '<div class="empty-state">Scanner gagal dimuat. Periksa koneksi internet atau gunakan input manual di bawah.</div>';
     toggleManual();
     return;
   }
@@ -349,7 +349,7 @@ async function startScanner() {
     }
     const backCam = cameras.find((c) => /back|rear|environment/i.test(c.label)) || cameras[cameras.length - 1];
     html5QrCode.start(backCam.id, config, onScanSuccess).catch(() => {
-      document.getElementById('reader').innerHTML = '<div class="empty-state">Gagal membuka kamera. Cek izin kamera di browser, atau gunakan input manual.</div>';
+      document.getElementById('reader').innerHTML = '<div class="empty-state">Gagal membuka kamera. Periksa izin kamera di browser atau gunakan input manual.</div>';
       toggleManual();
     });
   }).catch(() => {

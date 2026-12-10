@@ -27,7 +27,7 @@ async function cvLookup(value) {
   try {
     const data = await api('/cek-pesanan/lookup?q=' + encodeURIComponent(q));
     if (!data.orders.length) {
-      out.innerHTML = '<div class="result-box result-danger"><div class="icon">⚠️</div><div class="msg">Pesanan tidak ditemukan</div><div class="sub">Cek lagi nomornya, atau mungkin belum diimport ke sistem.</div></div>';
+      out.innerHTML = '<div class="result-box result-danger"><div class="icon">' + statusIcon('warn') + '</div><div class="msg">Pesanan tidak ditemukan</div><div class="sub">Periksa kembali nomornya. Pesanan mungkin belum diimport ke sistem.</div></div>';
       return;
     }
     cvOrders = Object.fromEntries(data.orders.map((o) => [o.id, o]));
@@ -35,11 +35,11 @@ async function cvLookup(value) {
     out.innerHTML = note + data.orders.map(orderCardHtml).join('');
     input.select();
   } catch (e) {
-    out.innerHTML = `<div class="result-box result-danger"><div class="icon">⚠️</div><div class="msg">${esc(e.message)}</div></div>`;
+    out.innerHTML = `<div class="result-box result-danger"><div class="icon">${statusIcon('warn')}</div><div class="msg">${esc(e.message)}</div></div>`;
   }
 }
 
-function checkIcon(level) { return level === 'ok' ? '✔' : level === 'warn' ? '⚠' : '✖'; }
+function checkIcon(level) { return statusIcon(level === 'ok' ? 'ok' : level === 'warn' ? 'warn' : 'err'); }
 
 function orderCardHtml(o) {
   const lateCls = o.late && o.late.level === 'critical' ? 'cv-critical' : o.late && o.late.is_late ? 'cv-late' : '';
@@ -63,18 +63,18 @@ function orderCardHtml(o) {
     </table>` : '<div class="hint" style="margin-bottom:14px;">Pesanan ini tidak punya SKU.</div>';
 
   const validated = o.validated_at ? `
-    <div class="cv-valid-box">✔ Sudah divalidasi oleh <b>${esc(o.validated_by_name || 'N/A')}</b> · ${fmtDT(o.validated_at)}${o.validation_note ? `<br><span style="font-weight:500;">Catatan: ${esc(o.validation_note)}</span>` : ''}</div>
+    <div class="cv-valid-box">Sudah divalidasi oleh <b>${esc(o.validated_by_name || 'N/A')}</b> · ${fmtDT(o.validated_at)}${o.validation_note ? `<br><span style="font-weight:500;">Catatan: ${esc(o.validation_note)}</span>` : ''}</div>
     ${canUnvalidate ? `<button class="btn-outline" onclick="cvUnvalidate(${o.id})">Batalkan validasi</button>` : ''}` : '';
 
   const errors = o.checks.some((c) => c.level === 'error');
   const validateForm = `
-    <input id="cvNote-${o.id}" type="text" maxlength="300" placeholder="Catatan (opsional), misal: box sudah dicek 2x">
-    <button class="btn" onclick="cvValidate(${o.id}, false)" ${errors ? 'disabled title="Bereskan masalah merah dulu"' : ''}>${o.validated_at ? 'Validasi Ulang' : '✔ Validasi Pesanan'}</button>
+    <input id="cvNote-${o.id}" type="text" maxlength="300" placeholder="Catatan (opsional), misalnya: box sudah diperiksa 2x">
+    <button class="btn" onclick="cvValidate(${o.id}, false)" ${errors ? 'disabled title="Selesaikan masalah yang ditandai merah terlebih dahulu"' : ''}>${o.validated_at ? 'Validasi Ulang' : 'Validasi Pesanan'}</button>
     ${errors && isAdmin ? `<button class="btn-outline" style="color:var(--danger); border-color:var(--danger);" onclick="cvValidate(${o.id}, true)">Paksa Validasi (admin)</button>` : ''}`;
 
   return `
   <div class="card cv-order ${lateCls} ${validCls}" id="cv-card-${o.id}">
-    ${o.late && o.late.is_late ? `<div class="late-banner static">${o.late.level === 'critical' ? '🔥 PAKET KRITIS' : '🚨 PAKET TELAT KIRIM'} — umur pesanan ${o.late.age_label}. Utamakan kirim hari ini!</div>` : ''}
+    ${o.late && o.late.is_late ? `<div class="late-banner static">${o.late.level === 'critical' ? 'Paket kritis' : 'Paket terlambat dikirim'}. Umur pesanan ${o.late.age_label}. Prioritaskan pengiriman hari ini.</div>` : ''}
     <div class="cv-head">
       <div>
         <div class="cv-no">${esc(o.no_pesanan)}</div>
@@ -104,7 +104,7 @@ function orderCardHtml(o) {
 
 async function cvValidate(id, force) {
   const note = (document.getElementById('cvNote-' + id) || {}).value || '';
-  if (force && !confirm('Pesanan ini masih punya masalah (merah). Yakin paksa validasi?')) return;
+  if (force && !confirm('Pesanan ini masih memiliki masalah yang ditandai merah. Tetap validasi?')) return;
   try {
     const data = await api(`/cek-pesanan/${id}/validate`, { method: 'POST', body: JSON.stringify({ note, force }) });
     replaceCard(data.order);
@@ -155,8 +155,8 @@ async function loadCounts() {
 async function loadLate(page) {
   latePage = Math.max(1, page || 1);
   const tbody = document.getElementById('lateTable');
-  const title = { all: 'Paket telat kirim', critical: 'Paket kritis', soon: 'Paket hampir telat' }[lateLevel];
-  document.getElementById('lateTitle').innerHTML = `${title} <span class="hint">(paling lama di atas — klik baris untuk dicek &amp; divalidasi)</span>`;
+  const title = { all: 'Paket terlambat dikirim', critical: 'Paket kritis', soon: 'Paket hampir terlambat' }[lateLevel];
+  document.getElementById('lateTitle').innerHTML = `${title} <span class="hint">(terlama di atas. Klik baris untuk memeriksa dan memvalidasi)</span>`;
   try {
     const params = new URLSearchParams({ level: lateLevel, page: latePage, limit: LATE_PAGE_LIMIT });
     const pf = document.getElementById('latePackingFilter').value;
@@ -174,7 +174,7 @@ async function loadLate(page) {
         <td>${formatSkuChips(o.sku)}</td>
         <td>${o.status_packing === 'sudah_packing' ? '<span class="badge badge-ok">Sudah</span>' : '<span class="badge badge-warn">Belum</span>'}</td>
         <td>${o.validated_at ? '<span class="badge badge-ok">Valid</span>' : '<span class="badge badge-muted">-</span>'}</td>
-      </tr>`).join('') || `<tr><td colspan="9" class="empty-state">${lateLevel === 'soon' ? 'Tidak ada paket yang hampir telat.' : 'Tidak ada paket telat 🎉'}</td></tr>`;
+      </tr>`).join('') || `<tr><td colspan="9" class="empty-state">${lateLevel === 'soon' ? 'Tidak ada paket yang hampir terlambat.' : 'Tidak ada paket terlambat.'}</td></tr>`;
 
     const totalPages = Math.max(1, Math.ceil((data.total || 0) / LATE_PAGE_LIMIT));
     document.getElementById('latePageInfo').textContent = data.total ? `Halaman ${latePage} dari ${totalPages} (${data.total} paket)` : '';

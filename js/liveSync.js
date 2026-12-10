@@ -57,8 +57,8 @@
     bar.innerHTML = `
       <span class="live-pill"><span class="live-dot"></span><span class="live-label">Live</span></span>
       <span class="live-meta">Sinkron kurir: <b data-live="sync">—</b> · Data: <b data-live="refresh">baru</b></span>
-      <button type="button" data-live="now" title="Cek status kurir sekarang">Sync sekarang</button>
-      <button type="button" data-live="toggle" title="Jeda / lanjutkan update otomatis"></button>`;
+      <button type="button" data-live="now" title="Periksa status kurir sekarang">Sinkronkan</button>
+      <button type="button" data-live="toggle" title="Jeda atau lanjutkan pembaruan otomatis"></button>`;
     // Aktivitas kurir: SATU baris ringkas (jumlah diterima / di-pickup + jam terakhir). Daftar
     // lengkapnya baru muncul kalau diklik, jadi gak menuhin layar tiap ada update.
     feed = document.createElement('details');
@@ -160,14 +160,14 @@
         const parts = [];
         if (picked) parts.push(`${picked} paket baru di-pickup kurir`);
         if (delivered) parts.push(`${delivered} paket diterima pembeli`);
-        if (typeof toast === 'function') toast('Update kurir: ' + parts.join(', ') + '.', 'ok');
+        if (typeof toast === 'function') toast('Pembaruan kurir: ' + parts.join(', ') + '.', 'ok');
         refreshData();
       } else if (manual && typeof toast === 'function') {
-        toast(r.candidates ? `Sudah dicek ${r.checked} resi, belum ada perubahan status.` : 'Semua resi sudah dicek barusan. Belum ada yang perlu disinkron.', 'info');
+        toast(r.candidates ? `${r.checked} resi diperiksa, belum ada perubahan status.` : 'Semua resi baru saja diperiksa. Tidak ada yang perlu disinkronkan.', 'info');
       }
     } catch (e) {
       state = 'error';
-      if (manual && typeof toast === 'function') toast(e.message || 'Sinkronisasi gagal', 'err');
+      if (manual && typeof toast === 'function') toast(e.message || 'Sinkronisasi gagal. Coba lagi.', 'err');
     } finally {
       syncing = false;
       render(state);

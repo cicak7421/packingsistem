@@ -6,12 +6,12 @@ const { parseSkuLines, reconcileRakBreakdown } = require('./inventoryHelpers');
 // Pesanan retur = orders.retur_at terisi (lihat migration-retur.sql).
 
 const RETUR_COLS = 'retur_at, retur_kondisi, retur_alasan';
-const RETUR_MISSING_MSG = 'Kolom retur belum ada di database. Jalankan migration-retur.sql di Supabase SQL Editor dulu.';
+const RETUR_MISSING_MSG = 'Kolom retur belum ada di database. Jalankan migration-retur.sql di Supabase SQL Editor.';
 const isReturColErr = (err) => /retur_(at|by|kondisi|alasan|catatan|validated|items|masalah)/i.test(String((err && err.message) || ''));
 const isValidasiColErr = (err) => /retur_validated/i.test(String((err && err.message) || ''));
 // Kolom detail validasi (pcs balik / rusak per SKU + kenapa tidak sesuai).
 const isDetailColErr = (err) => /retur_(items|masalah)/i.test(String((err && err.message) || ''));
-const DETAIL_MISSING_MSG = 'Detail validasi (pcs balik/rusak & kenapa tidak sesuai) BELUM tersimpan: jalankan ulang migration-retur.sql di Supabase SQL Editor.';
+const DETAIL_MISSING_MSG = 'Detail validasi (pcs kembali/rusak dan alasan tidak sesuai) belum tersimpan. Jalankan ulang migration-retur.sql di Supabase SQL Editor.';
 const VALIDASI_MISSING_MSG = 'Kolom validasi retur belum ada di database. Jalankan ulang migration-retur.sql di Supabase SQL Editor.';
 // Kondisi hasil cek fisik: 'sesuai' | 'tidak_sesuai'. Data lama: bagus -> sesuai, rusak -> tidak_sesuai.
 const normKondisi = (v) => (['tidak_sesuai', 'rusak'].includes(String(v || '').toLowerCase()) ? 'tidak_sesuai' : 'sesuai');

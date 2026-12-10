@@ -90,7 +90,7 @@ router.get('/list', requireAuth, requireRole('admin', 'cs'), async (req, res) =>
 router.get('/orders', requireAuth, requireRole('admin', 'cs'), async (req, res) => {
   const affiliateName = String(req.query.affiliate_name || '').trim();
   const { preset = 'this_month', from, to } = req.query;
-  if (!affiliateName) return res.status(400).json({ error: 'affiliate_name wajib diisi' });
+  if (!affiliateName) return res.status(400).json({ error: 'Nama affiliate wajib diisi' });
 
   let range;
   try {

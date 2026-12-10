@@ -59,17 +59,17 @@ router.post('/scan', requireAuth, requireRole('packing', 'admin', 'cs'), async (
   if (!order) {
     return res.status(404).json({
       status: 'tidak_ditemukan',
-      message: 'Nomor resi/pesanan ini tidak ada di sistem. Pesanan lama (lebih dari 60 hari) sudah otomatis terhapus — catat manual kalau itu kasusnya.',
+      message: 'No. Resi atau No. Pesanan tidak ditemukan di sistem. Pesanan lebih dari 60 hari terhapus otomatis, jadi catat retur secara manual.',
     });
   }
   if (order.retur_at) {
     const by = (await userName(order.retur_by)) || 'akun lain';
-    return res.status(409).json({ status: 'sudah_retur', message: `Paket ini SUDAH dicatat retur sebelumnya oleh ${by}.`, order: view(order) });
+    return res.status(409).json({ status: 'sudah_retur', message: `Paket ini sudah dicatat retur sebelumnya oleh ${by}.`, order: view(order) });
   }
   if (order.status_packing !== 'sudah_packing' && !['dikirim', 'diterima'].includes(order.status_resi)) {
     return res.status(409).json({
       status: 'belum_packing',
-      message: 'Pesanan ini belum pernah di-packing / dikirim, jadi bukan paket retur. Cek lagi paketnya.',
+      message: 'Pesanan ini belum di-packing atau dikirim, jadi bukan paket retur. Periksa kembali paketnya.',
       order: view(order),
     });
   }
@@ -86,8 +86,8 @@ router.post('/scan', requireAuth, requireRole('packing', 'admin', 'cs'), async (
   if (!updated) return res.status(409).json({ status: 'sudah_retur', message: 'Paket ini baru saja dicatat retur oleh akun lain.', order: view(order) });
 
   // Scan dari halaman packing tidak mengirim kondisi (packer tidak memilih apa pun) -> pesan netral.
-  const hasil = body.kondisi ? `: ${kondisi === 'sesuai' ? 'SESUAI' : 'TIDAK SESUAI'}` : '';
-  const message = `Retur dicatat${hasil}. Menunggu validasi admin/CS — stok belum berubah.`;
+  const hasil = body.kondisi ? `: ${kondisi === 'sesuai' ? 'sesuai' : 'tidak sesuai'}` : '';
+  const message = `Retur dicatat${hasil}. Menunggu validasi admin/CS, stok belum berubah.`;
   res.json({ status: 'ok', message, order: { ...view(updated), retur_by_name: req.user.full_name } });
 });
 
@@ -324,7 +324,7 @@ router.put('/:id/items', requireAuth, requireRole('admin', 'cs'), async (req, re
     const n = parseInt((input.get(it.sku) || {}).qty, 10);
     return { sku: it.sku, qty_pesan: it.qty, qty_retur: Math.max(0, Math.min(it.qty, Number.isFinite(n) ? n : 0)) };
   });
-  if (!items.some((it) => it.qty_retur > 0)) return res.status(400).json({ error: 'Pilih minimal 1 produk yang diretur. Kalau salah scan, pakai tombol Batalkan.' });
+  if (!items.some((it) => it.qty_retur > 0)) return res.status(400).json({ error: 'Pilih minimal 1 produk yang diretur. Jika salah scan, gunakan tombol Batalkan.' });
   const { error: updErr } = await supabase.from('orders').update({ retur_items: items }).eq('id', id).is('retur_validated_at', null);
   if (updErr) return res.status(500).json({ error: isDetailColErr(updErr) ? DETAIL_MISSING_MSG.replace('Detail validasi (pcs balik/rusak & kenapa tidak sesuai)', 'Pilihan produk yang diretur') : 'Gagal menyimpan produk yang diretur: ' + updErr.message });
   const sebagian = items.some((it) => it.qty_retur < it.qty_pesan);
@@ -363,14 +363,14 @@ router.post('/:id/validate', requireAuth, requireRole('admin', 'cs'), async (req
     const balik = legacy ? (legacyTidak ? 0 : retur) : clamp(int(inp.balik, retur), retur);
     return { sku: it.sku, qty_pesan: it.qty, qty_retur: retur, qty_balik: balik, qty_rusak: legacy ? 0 : clamp(int(inp.rusak, 0), balik) };
   });
-  if (items.length && !items.some((it) => it.qty_retur > 0)) return res.status(400).json({ error: 'Minimal 1 produk harus diretur. Kalau salah scan, pakai tombol Batalkan.' });
+  if (items.length && !items.some((it) => it.qty_retur > 0)) return res.status(400).json({ error: 'Minimal 1 produk wajib diretur. Jika salah scan, gunakan tombol Batalkan.' });
   // Pesanan tanpa SKU yang terbaca: tidak ada yang bisa dihitung, pakai pilihan kondisi apa adanya.
   // Sesuai = semua yang DIRETUR balik lengkap & tidak ada yang rusak.
   const kondisi = items.length
     ? (items.every((it) => it.qty_balik === it.qty_retur && !it.qty_rusak) ? 'sesuai' : 'tidak_sesuai')
     : normKondisi(body.kondisi ?? order.retur_kondisi);
   const masalah = kondisi === 'tidak_sesuai' ? text(body.masalah, 80) : '';
-  if (kondisi === 'tidak_sesuai' && !masalah && !legacy) return res.status(400).json({ error: 'Pilih dulu kenapa retur ini tidak sesuai.' });
+  if (kondisi === 'tidak_sesuai' && !masalah && !legacy) return res.status(400).json({ error: 'Alasan retur tidak sesuai wajib dipilih.' });
 
   const base = { retur_kondisi: kondisi, retur_validated_at: new Date().toISOString(), retur_validated_by: req.user.id };
   if ('catatan' in body) base.retur_catatan = text(body.catatan, 300) || null;
@@ -386,11 +386,11 @@ router.post('/:id/validate', requireAuth, requireRole('admin', 'cs'), async (req
   const restock = await adjustStockForRetur(order, req.user.id, 1, targets);
   const masuk = restock.restocked.filter((r) => r.qty > 0).map((r) => `${r.sku} +${r.qty}`);
   const tarik = restock.restocked.filter((r) => r.qty < 0).map((r) => `${r.sku} ${r.qty}`);
-  let message = kondisi === 'sesuai' ? 'Divalidasi SESUAI.' : `Divalidasi TIDAK SESUAI${masalah ? ` (${masalah})` : ''}.`;
-  if (restock.error) message += ' Tapi stok gagal diubah: ' + restock.error;
+  let message = kondisi === 'sesuai' ? 'Divalidasi sesuai.' : `Divalidasi tidak sesuai${masalah ? ` (${masalah})` : ''}.`;
+  if (restock.error) message += ' Namun stok gagal diubah: ' + restock.error;
   else {
     if (masuk.length) message += ` Stok masuk: ${masuk.join(', ')}.`;
-    if (tarik.length) message += ` Stok ditarik lagi: ${tarik.join(', ')}.`;
+    if (tarik.length) message += ` Stok ditarik kembali: ${tarik.join(', ')}.`;
     if (!masuk.length && !tarik.length) message += ' Stok tidak berubah.';
     if (restock.skus_not_registered.length) message += ` SKU belum terdaftar di Inventory: ${restock.skus_not_registered.join(', ')}.`;
   }

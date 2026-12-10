@@ -103,7 +103,7 @@ router.get('/products', requireAuth, requireRole(...VIEW_ROLES), requirePermissi
 // pernah dipotong, dan apakah fungsi SQL potong stok sudah terpasang di database.
 router.get('/check-deduct', requireAuth, requireRole('admin', 'inventory'), async (req, res) => {
   const q = cleanResi(req.query.q).replace(/,/g, '');
-  if (!q) return res.status(400).json({ error: 'Isi No. Pesanan atau No. Resi' });
+  if (!q) return res.status(400).json({ error: 'No. Pesanan atau No. Resi wajib diisi' });
 
   const { data: order, error } = await supabase.from('orders').select('*')
     .or(`no_resi.eq.${q},no_pesanan.eq.${q}`).maybeSingle();
@@ -160,7 +160,7 @@ router.get('/products/:id', requireAuth, requireRole(...VIEW_ROLES), requirePerm
 router.post('/products', requireAuth, requireRole('admin', 'inventory'), requirePermission('manage_products'), async (req, res) => {
   const { name, category, unit, min_stock, stock_qty, image_base64 } = req.body;
   const sku = cleanSku(req.body.sku); // "PKT50- SP29S" -> "PKT50-SP29S"
-  if (!sku || !name) return res.status(400).json({ error: 'SKU dan Nama produk wajib diisi' });
+  if (!sku || !name) return res.status(400).json({ error: 'SKU dan nama produk wajib diisi' });
 
   if (await skuTaken(sku)) return res.status(409).json({ error: 'SKU sudah dipakai produk lain' });
 
@@ -232,7 +232,7 @@ router.patch('/products/:id', requireAuth, requireRole('admin', 'inventory'), re
   }
 
   const { data: updated, error } = await supabase.from('products').update(update).eq('id', product.id).select('*').single();
-  if (error) return res.status(500).json({ error: 'Gagal update produk: ' + error.message });
+  if (error) return res.status(500).json({ error: 'Gagal memperbarui produk: ' + error.message });
   res.json({ product: updated });
 });
 
@@ -253,7 +253,7 @@ router.post('/products/:id/adjust', requireAuth, requireRole('admin', 'inventory
   const note = (req.body.note || '').trim() || null;
   const rakId = req.body.rak_id ? Number(req.body.rak_id) : null;
   if (!Number.isFinite(changeQty) || changeQty === 0) {
-    return res.status(400).json({ error: 'Jumlah perubahan stok wajib diisi (bukan 0)' });
+    return res.status(400).json({ error: 'Jumlah perubahan stok wajib diisi dan tidak boleh 0' });
   }
 
   const { data: product, error: findErr } = await supabase.from('products').select('*').eq('id', req.params.id).maybeSingle();
@@ -261,7 +261,7 @@ router.post('/products/:id/adjust', requireAuth, requireRole('admin', 'inventory
 
   const newStock = product.stock_qty + changeQty;
   if (newStock < 0) {
-    return res.status(400).json({ error: `Stok tidak cukup. Stok saat ini ${product.stock_qty}, gak bisa dikurangi ${Math.abs(changeQty)}.` });
+    return res.status(400).json({ error: `Stok tidak cukup. Stok saat ini ${product.stock_qty}, tidak bisa dikurangi ${Math.abs(changeQty)}.` });
   }
 
   // Kalau adjustment ini disertai rak tujuan/asal, update breakdown lokasinya juga --
@@ -278,7 +278,7 @@ router.post('/products/:id/adjust', requireAuth, requireRole('admin', 'inventory
     const currentRakQty = existingRak?.qty || 0;
     const newRakQty = currentRakQty + changeQty;
     if (newRakQty < 0) {
-      return res.status(400).json({ error: `Stok di rak ini cuma ${currentRakQty}, gak bisa dikurangi ${Math.abs(changeQty)} dari rak tersebut.` });
+      return res.status(400).json({ error: `Stok di rak ini hanya ${currentRakQty}, tidak bisa dikurangi ${Math.abs(changeQty)} dari rak tersebut.` });
     }
     rakRow = { id: existingRak?.id, product_id: product.id, rak_id: rakId, qty: newRakQty };
   }
@@ -289,7 +289,7 @@ router.post('/products/:id/adjust', requireAuth, requireRole('admin', 'inventory
     .eq('id', product.id)
     .select('*')
     .single();
-  if (error) return res.status(500).json({ error: 'Gagal update stok: ' + error.message });
+  if (error) return res.status(500).json({ error: 'Gagal memperbarui stok: ' + error.message });
 
   if (rakRow) {
     await supabase.from('product_rak').upsert(
@@ -338,10 +338,10 @@ router.post('/products/:id/rak/move', requireAuth, requireRole('admin', 'invento
   if (fromRakId) {
     const fromRow = (rakRows || []).find((r) => r.rak_id === fromRakId);
     const available = fromRow?.qty || 0;
-    if (available < qty) return res.status(400).json({ error: `Stok di rak asal cuma ${available}, gak cukup buat pindah ${qty}.` });
+    if (available < qty) return res.status(400).json({ error: `Stok di rak asal hanya ${available}, tidak bisa memindahkan ${qty}.` });
     await supabase.from('product_rak').update({ qty: available - qty }).eq('id', fromRow.id);
   } else {
-    if (unallocated < qty) return res.status(400).json({ error: `Stok "belum ditempatkan" cuma ${unallocated}, gak cukup buat pindah ${qty}.` });
+    if (unallocated < qty) return res.status(400).json({ error: `Stok "belum ditempatkan" hanya ${unallocated}, tidak bisa memindahkan ${qty}.` });
   }
 
   const toRow = (rakRows || []).find((r) => r.rak_id === toRakId);
@@ -471,7 +471,7 @@ router.delete('/rak-lokasi/:id', requireAuth, requireRole('admin', 'inventory'),
 
   const { data: inUse } = await supabase.from('product_rak').select('id').eq('rak_id', req.params.id).gt('qty', 0).limit(1);
   if (inUse && inUse.length > 0) {
-    return res.status(409).json({ error: 'Rak ini masih dipakai buat nyimpen produk. Pindahkan dulu stoknya sebelum menghapus rak.' });
+    return res.status(409).json({ error: 'Rak tidak bisa dihapus karena masih menyimpan produk. Pindahkan stoknya terlebih dahulu.' });
   }
   // Bersihin row product_rak yang qty-nya udah 0 buat rak ini SEBELUM hapus rak-nya --
   // kalau gak, DELETE di bawah bakal tetap gagal kena FK constraint (product_rak.rak_id

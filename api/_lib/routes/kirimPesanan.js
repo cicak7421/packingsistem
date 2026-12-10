@@ -43,7 +43,7 @@ router.post('/', requireAuth, requireRole('admin'), upload.single('file'), async
   if (packerIdRaw !== undefined && packerIdRaw !== null && String(packerIdRaw).trim() !== '') {
     packerId = Number(packerIdRaw);
     if (!Number.isInteger(packerId)) {
-      return res.status(400).json({ error: 'Packer (packed_by) tidak valid' });
+      return res.status(400).json({ error: 'Packer tidak valid' });
     }
     const { data: packerUser, error: packerErr } = await supabase.from('users').select('id').eq('id', packerId).maybeSingle();
     if (packerErr) return res.status(500).json({ error: 'Gagal memvalidasi packer' });
@@ -67,7 +67,7 @@ router.post('/', requireAuth, requireRole('admin'), upload.single('file'), async
     }
   }
   if (!rows) {
-    return res.status(400).json({ error: 'Kolom "No. Pesanan" tidak ditemukan di file. Cek kembali file yang diupload.' });
+    return res.status(400).json({ error: 'Kolom "No. Pesanan" tidak ditemukan di file. Periksa kembali file yang diupload.' });
   }
 
   const seenInFile = new Set();

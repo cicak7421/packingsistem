@@ -376,7 +376,7 @@ router.post('/live-sync', requireAuth, requireRole('admin', 'cs'), async (req, r
     res.json({ ok: true, ...results, synced_at: new Date().toISOString() });
   } catch (e) {
     console.error('[live-sync] gagal:', e.message);
-    res.status(500).json({ error: 'Sinkronisasi resi gagal: ' + e.message });
+    res.status(500).json({ error: 'Gagal sinkronisasi resi: ' + e.message });
   }
 });
 
@@ -390,7 +390,7 @@ router.post('/:id/refresh-status', requireAuth, requireRole('admin', 'cs'), asyn
 
   if (fetchError) return res.status(500).json({ error: 'Gagal mengambil data pesanan' });
   if (!order) return res.status(404).json({ error: 'Pesanan tidak ditemukan' });
-  if (!order.no_resi) return res.status(400).json({ error: 'Pesanan ini belum punya nomor resi' });
+  if (!order.no_resi) return res.status(400).json({ error: 'Pesanan ini belum memiliki No. Resi' });
 
   let tracked;
   try {
@@ -466,7 +466,7 @@ router.patch('/:id/status-resi', requireAuth, requireRole('admin', 'cs'), async 
     prevOrder = existingOrder;
   }
   const { error } = await supabase.from('orders').update(payload).eq('id', req.params.id);
-  if (error) return res.status(500).json({ error: 'Gagal update status resi' });
+  if (error) return res.status(500).json({ error: 'Gagal memperbarui status resi' });
   if (prevOrder && prevOrder.status_packing !== 'sudah_packing') {
     try { await autoDeductStockForOrder(prevOrder, req.user.id); } catch (e) { console.error('Auto-deduct stok gagal:', e.message); }
   }
@@ -506,11 +506,11 @@ router.post('/bulk-kirim', requireAuth, requireRole('admin'), async (req, res) =
 
   if (withoutTs.length) {
     const { error } = await supabase.from('orders').update({ ...base, dikirim_at: nowIso }).in('id', withoutTs);
-    if (error) return res.status(500).json({ error: 'Gagal update status resi: ' + error.message });
+    if (error) return res.status(500).json({ error: 'Gagal memperbarui status resi: ' + error.message });
   }
   if (withTs.length) {
     const { error } = await supabase.from('orders').update(base).in('id', withTs);
-    if (error) return res.status(500).json({ error: 'Gagal update status resi: ' + error.message });
+    if (error) return res.status(500).json({ error: 'Gagal memperbarui status resi: ' + error.message });
   }
 
   let stockErrors = 0;
@@ -566,7 +566,7 @@ router.patch('/:id/packed-by', requireAuth, requireRole('admin', 'cs'), async (r
   const raw = req.body?.packed_by;
   const packerId = raw === '' || raw === null || raw === undefined ? null : Number(raw);
   if (packerId !== null && !Number.isInteger(packerId)) {
-    return res.status(400).json({ error: 'packed_by tidak valid' });
+    return res.status(400).json({ error: 'Packer tidak valid' });
   }
   if (packerId !== null) {
     const { data: packer, error: packerErr } = await supabase.from('users').select('id').eq('id', packerId).maybeSingle();
@@ -597,7 +597,7 @@ router.patch('/:id/packed-by', requireAuth, requireRole('admin', 'cs'), async (r
     .eq('id', order.id)
     .select('*')
     .maybeSingle();
-  if (updErr) return res.status(500).json({ error: 'Gagal update packing oleh: ' + updErr.message });
+  if (updErr) return res.status(500).json({ error: 'Gagal memperbarui data packer: ' + updErr.message });
 
   if (packerId !== null && order.status_packing !== 'sudah_packing') {
     try { await autoDeductStockForOrder(order, req.user.id); } catch (e) { console.error('Auto-deduct stok gagal:', e.message); }
@@ -650,7 +650,7 @@ router.delete('/:id', requireAuth, requireRole('admin'), async (req, res) => {
     .eq('id', req.params.id)
     .maybeSingle();
   if (findErr) return res.status(500).json({ error: 'Gagal mencari pesanan' });
-  if (!order) return res.status(404).json({ error: 'Pesanan tidak ditemukan (mungkin sudah dihapus sebelumnya)' });
+  if (!order) return res.status(404).json({ error: 'Pesanan tidak ditemukan. Kemungkinan sudah dihapus.' });
 
   // Bersihin scan_log yang nunjuk ke order ini juga, biar gak ada baris log "nyantol" ke
   // order_id yang udah gak ada (bisa bikin rekap Performa Packing salah hitung/nyangkut).

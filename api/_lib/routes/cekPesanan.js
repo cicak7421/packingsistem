@@ -61,16 +61,16 @@ function buildChecks(order, items, late, dupes) {
   const checks = [];
   const add = (level, text) => checks.push({ level, text });
 
-  if (order.no_resi) add('ok', 'Nomor resi tersedia');
-  else add('error', 'Belum ada nomor resi');
+  if (order.no_resi) add('ok', 'No. Resi tersedia');
+  else add('error', 'Belum ada No. Resi');
 
-  if (dupes.length) add('error', `Nomor resi dobel dengan pesanan lain: ${dupes.map((d) => d.no_pesanan).join(', ')}`);
+  if (dupes.length) add('error', `No. Resi sama dengan pesanan lain: ${dupes.map((d) => d.no_pesanan).join(', ')}`);
 
-  if (order.nama_penerima && order.alamat) add('ok', 'Data penerima & alamat terisi');
+  if (order.nama_penerima && order.alamat) add('ok', 'Nama penerima dan alamat terisi');
   else add('warn', 'Nama penerima atau alamat masih kosong');
 
   if (!items.length) {
-    add('error', 'SKU pesanan kosong, isi SKU dulu supaya stok bisa dipotong');
+    add('error', 'SKU pesanan kosong. Isi SKU agar stok bisa dipotong.');
   } else {
     const unregistered = items.filter((i) => !i.registered);
     const inactive = items.filter((i) => i.registered && i.active === false);
@@ -86,11 +86,11 @@ function buildChecks(order, items, late, dupes) {
   if (order.status_resi === 'dikirim' || order.status_resi === 'diterima') {
     add('ok', 'Sudah ditandai dikirim');
   } else if (late.level === 'critical') {
-    add('error', `KRITIS: umur pesanan ${late.age_label}, jauh melewati batas ${LATE_AFTER_HOURS} jam`);
+    add('error', `Kritis: umur pesanan ${late.age_label}, jauh melewati batas ${LATE_AFTER_HOURS} jam`);
   } else if (late.level === 'late') {
-    add('warn', `TELAT: umur pesanan ${late.age_label}, sudah lewat batas ${LATE_AFTER_HOURS} jam`);
+    add('warn', `Terlambat: umur pesanan ${late.age_label}, sudah melewati batas ${LATE_AFTER_HOURS} jam`);
   } else if (late.level === 'soon') {
-    add('warn', `Hampir telat: umur pesanan ${late.age_label}, kirim sebelum ${LATE_AFTER_HOURS} jam`);
+    add('warn', `Hampir terlambat: umur pesanan ${late.age_label}, kirim sebelum ${LATE_AFTER_HOURS} jam`);
   } else {
     add('ok', 'Belum melewati batas waktu kirim');
   }
@@ -172,7 +172,7 @@ router.get('/late-count', async (req, res) => {
   try {
     res.json({ ...(await countLate()), thresholds: thresholds() });
   } catch (e) {
-    res.status(500).json({ error: 'Gagal menghitung paket telat: ' + e.message });
+    res.status(500).json({ error: 'Gagal menghitung paket terlambat: ' + e.message });
   }
 });
 
@@ -203,7 +203,7 @@ router.get('/late', async (req, res) => {
     .order('waktu_pesanan_at', { ascending: true, nullsFirst: false })
     .order('id', { ascending: true })
     .range(from, from + limit - 1);
-  if (error) return res.status(500).json({ error: 'Gagal mengambil daftar paket telat: ' + error.message });
+  if (error) return res.status(500).json({ error: 'Gagal mengambil daftar paket terlambat: ' + error.message });
 
   const nowMs = Date.now();
   res.json({
@@ -231,7 +231,7 @@ router.post('/:id/validate', async (req, res) => {
   const [before] = await buildDetails([order], req.user.role);
   if (!before.can_validate && !force) {
     return res.status(409).json({
-      error: 'Ada masalah yang harus dibereskan dulu sebelum divalidasi.',
+      error: 'Pesanan tidak bisa divalidasi. Selesaikan masalah yang ditandai terlebih dahulu.',
       order: before,
       can_force: req.user.role === 'admin',
     });

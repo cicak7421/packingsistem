@@ -35,7 +35,7 @@ router.get('/', requireAuth, requireRole('admin'), async (req, res) => {
 router.post('/', requireAuth, requireRole('admin'), async (req, res) => {
   const { username, password, full_name, role } = req.body;
   if (!username || !password || !full_name || !role) {
-    return res.status(400).json({ error: 'Semua field wajib diisi' });
+    return res.status(400).json({ error: 'Semua kolom wajib diisi' });
   }
   if (!['admin', 'cs', 'packing', 'inventory'].includes(role)) {
     return res.status(400).json({ error: 'Role tidak valid' });
@@ -65,7 +65,7 @@ router.post('/', requireAuth, requireRole('admin'), async (req, res) => {
 router.patch('/:id/permissions', requireAuth, requireRole('admin'), async (req, res) => {
   const incoming = req.body.permissions;
   if (!incoming || typeof incoming !== 'object') {
-    return res.status(400).json({ error: 'Field permissions wajib diisi (object)' });
+    return res.status(400).json({ error: 'Data izin akses wajib diisi' });
   }
   const ALLOWED_KEYS = ['view_stock', 'adjust_stock', 'manage_products', 'manage_users'];
   const cleaned = {};
@@ -83,7 +83,7 @@ router.patch('/:id/permissions', requireAuth, requireRole('admin'), async (req, 
     .eq('id', target.id)
     .select('id, username, full_name, role, permissions')
     .single();
-  if (error) return res.status(500).json({ error: 'Gagal update izin akses: ' + error.message });
+  if (error) return res.status(500).json({ error: 'Gagal memperbarui izin akses: ' + error.message });
 
   res.json({ user: { ...updated, effective_permissions: effectivePermissions(updated) } });
 });
@@ -92,7 +92,7 @@ router.patch('/:id/permissions', requireAuth, requireRole('admin'), async (req, 
 router.patch('/:id/active', requireAuth, requireRole('admin'), async (req, res) => {
   const { active } = req.body;
   const { error } = await supabase.from('users').update({ active: !!active }).eq('id', req.params.id);
-  if (error) return res.status(500).json({ error: 'Gagal update status user' });
+  if (error) return res.status(500).json({ error: 'Gagal memperbarui status user' });
   res.json({ ok: true });
 });
 

@@ -74,7 +74,7 @@ async function loadMovementChart(silent) {
       const hMasuk = Math.max(Math.round((d.masuk / maxVal) * 100), 2);
       const hKeluar = Math.max(Math.round((d.keluar / maxVal) * 100), 2);
       return `
-        <div class="inv-dual-bar-col" title="${d.date} — Masuk: ${d.masuk}, Keluar: ${d.keluar}">
+        <div class="inv-dual-bar-col" title="${d.date} · Masuk: ${d.masuk}, Keluar: ${d.keluar}">
           <div class="inv-dual-bar-pair">
             <div class="inv-dual-bar masuk ${d.masuk > 0 ? 'has-value' : ''}" style="height:${hMasuk}%"></div>
             <div class="inv-dual-bar keluar ${d.keluar > 0 ? 'has-value' : ''}" style="height:${hKeluar}%"></div>
@@ -173,7 +173,7 @@ async function loadProducts(silent) {
 function renderGrid(products) {
   const grid = document.getElementById('invGrid');
   if (products.length === 0) {
-    grid.innerHTML = '<div class="empty-state">Belum ada produk. Tambahkan produk pertama kamu.</div>';
+    grid.innerHTML = '<div class="empty-state">Belum ada produk. Tambahkan produk pertama.</div>';
     return;
   }
   grid.innerHTML = products.map((p) => {
@@ -201,7 +201,7 @@ function renderGrid(products) {
       </div>
       ${(canAdjustStock() || canManageProducts()) ? `
       <div class="inv-card-footer">
-        ${canAdjustStock() ? `<button class="btn-outline" onclick="openRakModal(${p.id})">🗂 Lokasi Rak</button>` : ''}
+        ${canAdjustStock() ? `<button class="btn-outline" onclick="openRakModal(${p.id})">Lokasi Rak</button>` : ''}
         ${canManageProducts() ? `<button class="btn-outline" onclick="openProductForm(${p.id})">Edit</button>` : ''}
         ${canManageProducts() ? `<button class="btn-outline" style="color:var(--danger); border-color:var(--danger-soft);" onclick="deleteProduct(${p.id}, '${escapeAttr(p.name)}')">Hapus</button>` : ''}
       </div>` : ''}
@@ -407,7 +407,7 @@ function openProductForm(productId) {
   editingProductId = productId || null;
   pfImageBase64 = null;
   document.getElementById('pfErrorMsg').style.display = 'none';
-  document.getElementById('pfImagePicker').innerHTML = '<span id="pfImagePlaceholder">📷 Klik untuk pilih gambar produk</span>';
+  document.getElementById('pfImagePicker').innerHTML = '<span id="pfImagePlaceholder">Klik untuk memilih gambar produk</span>';
 
   if (editingProductId) {
     const p = currentProducts.find((x) => x.id === editingProductId);
@@ -441,7 +441,7 @@ function closeProductForm() {
 function onProductImageChosen(evt) {
   const file = evt.target.files[0];
   if (!file) return;
-  if (file.size > 4 * 1024 * 1024) { alert('Ukuran gambar maksimal 4MB'); return; }
+  if (file.size > 4 * 1024 * 1024) { alert('Gambar terlalu besar. Ukuran maksimal 4 MB.'); return; }
   const reader = new FileReader();
   reader.onload = () => {
     pfImageBase64 = reader.result;
@@ -557,7 +557,7 @@ async function submitAdjust() {
     loadMovementChart();
     loadCategoryChart();
   } catch (e) {
-    errBox.textContent = e.message || 'Gagal update stok';
+    errBox.textContent = e.message || 'Gagal memperbarui stok. Coba lagi.';
     errBox.style.display = 'block';
   } finally {
     btn.disabled = false;
@@ -582,10 +582,10 @@ async function openLogModal(productId, name) {
       return `
       <div class="stock-log-row">
         <div>
-          <div>${sourceLabel}${l.note ? ' — ' + escapeHtml(l.note) : ''}</div>
+          <div>${sourceLabel}${l.note ? ': ' + escapeHtml(l.note) : ''}</div>
           <div class="stock-log-meta">${new Date(l.created_at).toLocaleString('id-ID')} · ${escapeHtml(l.user_name)}</div>
         </div>
-        <div class="stock-log-change ${pos ? 'pos' : 'neg'}">${pos ? '+' : ''}${l.change_qty} <span style="color:var(--muted); font-weight:400;">(→ ${l.resulting_stock})</span></div>
+        <div class="stock-log-change ${pos ? 'pos' : 'neg'}">${pos ? '+' : ''}${l.change_qty} <span style="color:var(--muted); font-weight:400;">(menjadi ${l.resulting_stock})</span></div>
       </div>`;
     }).join('');
   } catch (e) {
@@ -644,7 +644,7 @@ function statBox(label, value, color) {
 
 async function previewImport() {
   const fd = buildImportForm();
-  if (!fd) return showImportError('Pilih file Excel dulu');
+  if (!fd) return showImportError('Pilih file Excel terlebih dahulu.');
   document.getElementById('impError').style.display = 'none';
   const btn = document.getElementById('impPreviewBtn');
   btn.disabled = true; btn.textContent = 'Membaca file...';
@@ -658,9 +658,9 @@ async function previewImport() {
       ${statBox('SKU tak ditemukan', s.not_found, s.not_found ? 'var(--danger)' : '')}
       ${statBox('Baris error', s.invalid, s.invalid ? 'var(--danger)' : '')}
     </div>
-    <div class="hint" style="margin-top:8px;">Total stok naik <b>+${s.total_increase}</b> · turun <b>−${s.total_decrease}</b>${s.inactive_touched ? ` · ${s.inactive_touched} produk nonaktif ikut ke-update` : ''}</div>`;
+    <div class="hint" style="margin-top:8px;">Total stok naik <b>+${s.total_increase}</b> · turun <b>−${s.total_decrease}</b>${s.inactive_touched ? ` · ${s.inactive_touched} produk nonaktif ikut diperbarui` : ''}</div>`;
 
-    if (s.duplicates) html += `<div class="error-msg" style="display:block; margin-top:8px;">⚠ ${s.duplicates} SKU muncul lebih dari sekali di file — baris terakhir yang dipakai (mis. ${d.duplicates.slice(0, 3).map((x) => escapeHtml(x.sku)).join(', ')}).</div>`;
+    if (s.duplicates) html += `<div class="error-msg" style="display:block; margin-top:8px;">${s.duplicates} SKU muncul lebih dari sekali di file. Baris terakhir yang dipakai (misalnya ${d.duplicates.slice(0, 3).map((x) => escapeHtml(x.sku)).join(', ')}).</div>`;
 
     if (d.changes.length) {
       html += `<div style="margin-top:10px; font-weight:600; font-size:13px;">Perubahan${d.changes_truncated ? ' (300 pertama)' : ''}</div>
@@ -671,12 +671,12 @@ async function previewImport() {
       </table></div>`;
     }
     if (d.not_found.length) {
-      html += `<details style="margin-top:10px;"><summary style="cursor:pointer; font-size:13px;">SKU belum terdaftar di sistem (${s.not_found}) — akan dilewati kecuali opsi "buat produk baru" dicentang</summary>
+      html += `<details style="margin-top:10px;"><summary style="cursor:pointer; font-size:13px;">SKU belum terdaftar di sistem (${s.not_found}). Akan dilewati kecuali opsi "buat produk baru" dicentang.</summary>
         <div style="font-size:12px; color:var(--muted); max-height:120px; overflow:auto; margin-top:6px;">${d.not_found.map((n) => escapeHtml(n.sku) + ' (' + n.qty + ')').join(', ')}</div></details>`;
     }
     if (d.invalid.length) {
-      html += `<details style="margin-top:8px;" open><summary style="cursor:pointer; font-size:13px; color:var(--danger);">Baris bermasalah (${s.invalid}) — dilewati</summary>
-        <div style="font-size:12px; max-height:120px; overflow:auto; margin-top:6px;">${d.invalid.map((n) => `Baris ${n.row}: ${escapeHtml(n.sku)} — ${escapeHtml(n.reason)}`).join('<br>')}</div></details>`;
+      html += `<details style="margin-top:8px;" open><summary style="cursor:pointer; font-size:13px; color:var(--danger);">Baris bermasalah (${s.invalid}), dilewati</summary>
+        <div style="font-size:12px; max-height:120px; overflow:auto; margin-top:6px;">${d.invalid.map((n) => `Baris ${n.row}: ${escapeHtml(n.sku)}: ${escapeHtml(n.reason)}`).join('<br>')}</div></details>`;
     }
     document.getElementById('impResult').innerHTML = html;
 
@@ -686,29 +686,29 @@ async function previewImport() {
   } catch (e) {
     showImportError(e.message);
   } finally {
-    btn.disabled = false; btn.textContent = '1. Cek Dulu';
+    btn.disabled = false; btn.textContent = '1. Periksa File';
   }
 }
 
 async function applyImport() {
-  if (!importPreviewed) return showImportError('Klik "Cek Dulu" dulu sebelum menerapkan.');
+  if (!importPreviewed) return showImportError('Klik "Periksa File" sebelum menerapkan.');
   const fd = buildImportForm();
-  if (!fd) return showImportError('Pilih file Excel dulu');
-  if (!confirm('Terapkan update stok sekarang? Stok produk akan langsung berubah.')) return;
+  if (!fd) return showImportError('Pilih file Excel terlebih dahulu.');
+  if (!confirm('Terapkan perubahan stok sekarang? Stok produk akan langsung berubah.')) return;
   const btn = document.getElementById('impApplyBtn');
   btn.disabled = true; btn.textContent = 'Menyimpan...';
   document.getElementById('impError').style.display = 'none';
   try {
     const r = await api('/inventory/import-stock/apply', { method: 'POST', body: fd });
     let html = `<div style="display:flex; gap:8px; flex-wrap:wrap;">
-      ${statBox('Stok ter-update', r.updated, 'var(--primary)')}
+      ${statBox('Stok diperbarui', r.updated, 'var(--primary)')}
       ${statBox('Produk baru', r.created)}
       ${statBox('Sama (dilewati)', r.unchanged)}
       ${statBox('Dilewati (tak terdaftar)', r.skipped_not_found)}
-    </div><div class="hint" style="margin-top:8px;">✅ Selesai. Riwayat tiap perubahan tercatat sebagai "Import Excel".</div>`;
+    </div><div class="hint" style="margin-top:8px;">Selesai. Setiap perubahan tercatat di riwayat sebagai "Import Excel".</div>`;
     const problems = [...(r.conflicts || []), ...(r.failed || [])];
     if (problems.length) {
-      html += `<div class="error-msg" style="display:block; margin-top:8px;">⚠ ${problems.length} SKU tidak ter-update:<br>${problems.slice(0, 20).map((p) => escapeHtml(p.sku) + ' — ' + escapeHtml(p.reason)).join('<br>')}</div>`;
+      html += `<div class="error-msg" style="display:block; margin-top:8px;">${problems.length} SKU tidak diperbarui:<br>${problems.slice(0, 20).map((p) => escapeHtml(p.sku) + ': ' + escapeHtml(p.reason)).join('<br>')}</div>`;
     }
     document.getElementById('impResult').innerHTML = html;
     importPreviewed = false;

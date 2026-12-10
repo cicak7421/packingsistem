@@ -256,7 +256,7 @@
     const box = $('.cmdk-list', cmdk);
     box.innerHTML = cmdItems.length
       ? cmdItems.map((i, n) => `<button type="button" class="cmdk-item${n === 0 ? ' sel' : ''}" data-i="${n}">${window.navIcon ? window.navIcon(i.icon) : ''}<span>${esc(i.label)}</span><em>${i.kind}</em></button>`).join('')
-      : '<div class="cmdk-empty">Gak ada menu yang cocok</div>';
+      : '<div class="cmdk-empty">Tidak ada menu yang cocok</div>';
   }
   function pickPalette(n) {
     const it = cmdItems[n];
@@ -269,7 +269,7 @@
     if (!cmdk) {
       cmdk = document.createElement('div');
       cmdk.id = 'cmdk';
-      cmdk.innerHTML = '<div class="cmdk-box" role="dialog" aria-modal="true" aria-label="Cari menu"><div class="cmdk-input"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="text" placeholder="Mau ke mana? Ketik nama menu..." autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div><div class="cmdk-list"></div><div class="cmdk-foot"><span><kbd>↑</kbd><kbd>↓</kbd> pilih</span><span><kbd>Enter</kbd> buka</span></div></div>';
+      cmdk.innerHTML = '<div class="cmdk-box" role="dialog" aria-modal="true" aria-label="Cari menu"><div class="cmdk-input"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="text" placeholder="Ketik nama menu..." autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div><div class="cmdk-list"></div><div class="cmdk-foot"><span><kbd>↑</kbd><kbd>↓</kbd> pilih</span><span><kbd>Enter</kbd> buka</span></div></div>';
       document.body.appendChild(cmdk);
       cmdk.addEventListener('mousedown', (e) => { if (e.target === cmdk) closePalette(); });
       const input = $('input', cmdk);

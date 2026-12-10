@@ -321,7 +321,7 @@ async function spxGetJson(url, opts) {
     res = await fetch(url, { headers, signal: ctrl && ctrl.signal });
   } catch (e) {
     const err = new Error('Gagal menghubungi SPX: ' + (e && e.name === 'AbortError' ? 'timeout' : e.message));
-    err.userMessage = 'Gagal menghubungi SPX (jaringan/timeout). Coba lagi sebentar.';
+    err.userMessage = 'Gagal menghubungi SPX. Periksa koneksi lalu coba lagi.';
     throw err;
   } finally {
     if (timer) clearTimeout(timer);
@@ -329,13 +329,13 @@ async function spxGetJson(url, opts) {
   const rawText = await res.text();
   let json;
   try { json = JSON.parse(rawText); } catch (e) {
-    const err = new Error(`SPX balikin non-JSON (HTTP ${res.status}): ${rawText.slice(0, 160).replace(/\s+/g, ' ').trim()}`);
-    err.userMessage = `SPX balikin halaman aneh (HTTP ${res.status}), kemungkinan request diblokir.`;
+    const err = new Error(`SPX mengembalikan respons non-JSON (HTTP ${res.status}): ${rawText.slice(0, 160).replace(/\s+/g, ' ').trim()}`);
+    err.userMessage = `Gagal membaca respons SPX (HTTP ${res.status}). Coba lagi nanti.`;
     throw err;
   }
   if (!res.ok || (json.retcode !== undefined && json.retcode !== 0)) {
     const err = new Error(`SPX error (HTTP ${res.status}, retcode ${json.retcode}): ${json.message || json.msg || '-'}`);
-    err.userMessage = `SPX belum bisa cek resi ini: ${json.message || json.msg || 'resi belum terdaftar / belum ada update'}.`;
+    err.userMessage = `Gagal cek resi di SPX: ${json.message || json.msg || 'resi belum terdaftar atau belum ada update'}.`;
     throw err;
   }
   return json;
@@ -383,7 +383,7 @@ async function trackSpxLegacy(noResi, opts = {}) {
     res = await fetch(`${SPX_TRACKING_URL}?sls_tracking_number=${encodeURIComponent(noResi)}`, { headers, signal: ctrl && ctrl.signal });
   } catch (e) {
     const err = new Error('Gagal menghubungi SPX: ' + (e && e.name === 'AbortError' ? 'timeout' : e.message));
-    err.userMessage = 'Gagal menghubungi SPX (jaringan/timeout). Coba lagi sebentar.';
+    err.userMessage = 'Gagal menghubungi SPX. Periksa koneksi lalu coba lagi.';
     throw err;
   } finally {
     if (timer) clearTimeout(timer);
@@ -393,18 +393,18 @@ async function trackSpxLegacy(noResi, opts = {}) {
   let json;
   try { json = JSON.parse(rawText); } catch (e) {
     const snippet = rawText.slice(0, 200).replace(/\s+/g, ' ').trim();
-    const err = new Error(`SPX balikin non-JSON (HTTP ${res.status}): ${snippet}`);
-    err.userMessage = `SPX balikin halaman aneh (HTTP ${res.status}), kemungkinan request diblokir.`;
+    const err = new Error(`SPX mengembalikan respons non-JSON (HTTP ${res.status}): ${snippet}`);
+    err.userMessage = `Gagal membaca respons SPX (HTTP ${res.status}). Coba lagi nanti.`;
     throw err;
   }
   if (!res.ok || (json.retcode !== undefined && json.retcode !== 0)) {
     const err = new Error(`SPX error (HTTP ${res.status}, retcode ${json.retcode}): ${json.message || json.msg || '-'}`);
-    err.userMessage = `SPX belum bisa cek resi ini: ${json.message || json.msg || 'resi belum terdaftar / belum ada update'}.`;
+    err.userMessage = `Gagal cek resi di SPX: ${json.message || json.msg || 'resi belum terdaftar atau belum ada update'}.`;
     throw err;
   }
   const parsed = parseSpxResponse(json);
   if (!parsed) {
-    const err = new Error('SPX: resi ketemu tapi belum ada riwayat perjalanan (atau format respons berubah)');
+    const err = new Error('SPX: resi ditemukan, tetapi belum ada riwayat perjalanan (atau format respons berubah)');
     err.userMessage = 'Belum ada riwayat perjalanan untuk resi SPX ini.';
     throw err;
   }
@@ -441,7 +441,7 @@ async function trackResi({ noResi: rawNoResi, opsiPengiriman, timeoutMs }) {
   const courierCode = detectCourierCode(opsiPengiriman);
   if (!courierCode) {
     const err = new Error(`Kurir tidak dikenali dari opsi pengiriman: "${opsiPengiriman}"`);
-    err.userMessage = `Kurir "${opsiPengiriman || '-'}" belum kekenal sama sistem, jadi belum bisa dicek otomatis. Update status resi manual dulu ya.`;
+    err.userMessage = `Jasa kirim "${opsiPengiriman || '-'}" belum dikenali sistem, jadi status tidak bisa dicek otomatis. Ubah status resi secara manual.`;
     throw err;
   }
 
@@ -466,13 +466,13 @@ async function trackBinderByte(noResi, courierCode, timeoutMs) {
   const apiKey = process.env.BINDERBYTE_API_KEY;
   if (apiKey && Date.now() < bbBlockedUntil) {
     const err = new Error(`[${courierCode}] BinderByte diistirahatkan (saldo/kuota habis atau API key ditolak)`);
-    err.userMessage = 'Layanan cek resi BinderByte sedang tidak bisa dipakai (saldo/kuota habis). Top up di binderbyte.com atau cek manual lewat tombol Lacak.';
+    err.userMessage = 'Layanan cek resi BinderByte tidak bisa dipakai karena saldo atau kuota habis. Isi ulang di binderbyte.com, atau lacak manual lewat tombol Lacak.';
     throw err;
   }
 
   if (!apiKey) {
     const err = new Error('BINDERBYTE_API_KEY belum di-set di environment variables');
-    err.userMessage = 'Fitur cek status otomatis belum di-setup. Tambahkan BINDERBYTE_API_KEY di Environment Variables (daftar & ambil key di binderbyte.com), lalu deploy ulang.';
+    err.userMessage = 'Cek status otomatis tidak bisa dipakai karena belum diatur. Tambahkan BINDERBYTE_API_KEY di Environment Variables (daftar dan ambil key di binderbyte.com), lalu deploy ulang.';
     throw err;
   }
 
@@ -492,7 +492,7 @@ async function trackBinderByte(noResi, courierCode, timeoutMs) {
   } catch (e) {
     // Ini murni gagal connect (DNS/network/timeout) -- belum sempat dapet response sama sekali.
     const err = new Error('Gagal menghubungi layanan cek resi: ' + e.message);
-    err.userMessage = 'Gagal menghubungi layanan cek resi (masalah jaringan). Coba lagi sebentar.';
+    err.userMessage = 'Gagal menghubungi layanan cek resi. Periksa koneksi lalu coba lagi.';
     throw err;
   }
 
@@ -510,7 +510,7 @@ async function trackBinderByte(noResi, courierCode, timeoutMs) {
     const err = new Error(
       `Respons bukan JSON (HTTP ${res.status} ${res.statusText}, content-type: ${res.headers.get('content-type') || '-'}). Body: ${snippet}`
     );
-    err.userMessage = `Layanan cek resi balikin halaman aneh (HTTP ${res.status}), bukan data. Kemungkinan lagi rate-limit, maintenance, atau diblokir. Cek Function Logs buat detail body responsnya.`;
+    err.userMessage = `Gagal membaca respons layanan cek resi (HTTP ${res.status}). Layanan mungkin sedang sibuk atau dalam pemeliharaan. Coba lagi nanti.`;
     throw err;
   }
 
@@ -526,8 +526,8 @@ async function trackBinderByte(noResi, courierCode, timeoutMs) {
     }
     const err = new Error(`[${courierCode}] BinderByte error (HTTP ${res.status}): ` + (json?.message || 'unknown, status field: ' + json?.status));
     err.userMessage = json?.message
-      ? `Belum bisa cek status: ${json.message}`
-      : `Belum bisa cek status resi ini (HTTP ${res.status}, mungkin belum ada update dari kurir, nomor resi belum terdaftar, atau kuota/rate-limit habis).`;
+      ? `Gagal cek status: ${json.message}`
+      : `Gagal cek status resi (HTTP ${res.status}). Kemungkinan belum ada update dari kurir, No. Resi belum terdaftar, atau kuota habis.`;
     throw err;
   }
 

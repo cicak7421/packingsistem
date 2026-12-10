@@ -28,7 +28,7 @@ router.post('/scan', requireAuth, requireRole('packing', 'admin'), async (req, r
     // biar riwayat cuma isinya scan yang beneran valid.
     return res.status(404).json({
       status: 'tidak_ditemukan',
-      message: 'Nomor resi/pesanan ini tidak ada di sistem. Cek lagi apakah sudah diimport, atau kemungkinan salah paket.',
+      message: 'No. Resi atau No. Pesanan tidak ditemukan di sistem. Periksa apakah pesanan sudah diimport, atau kemungkinan salah ambil paket.',
     });
   }
 
@@ -47,7 +47,7 @@ router.post('/scan', requireAuth, requireRole('packing', 'admin'), async (req, r
     }
     return res.status(409).json({
       status: 'sudah_pernah_packing',
-      message: `Paket ini SUDAH di-packing sebelumnya oleh ${packedByName}. Cek ulang, kemungkinan salah ambil paket.`,
+      message: `Paket ini sudah di-packing sebelumnya oleh ${packedByName}. Periksa kembali, kemungkinan salah ambil paket.`,
       order: { ...order, packed_by_name: packedByName },
     });
   }
@@ -73,7 +73,7 @@ router.post('/scan', requireAuth, requireRole('packing', 'admin'), async (req, r
     .select('*')
     .single();
 
-  if (updErr) return res.status(500).json({ error: 'Gagal update status packing' });
+  if (updErr) return res.status(500).json({ error: 'Gagal memperbarui status packing' });
 
   // scan_log sekarang HANYA diisi untuk scan yang beneran berhasil (result 'ok') -- jadi
   // baris di tabel ini kira-kira 1:1 sama jumlah paket yang sudah packing, bukan tiap kali
@@ -96,9 +96,9 @@ router.post('/scan', requireAuth, requireRole('packing', 'admin'), async (req, r
 
   const late = computeLate(order); // dihitung dari kondisi SEBELUM di-scan (status_resi masih belum_dikirim)
   let message = bypassKeSudahDikirim
-    ? `Paket berhasil ditandai sudah packing & OTOMATIS sudah dikirim (kurir instant: ${order.opsi_pengiriman}).`
+    ? `Paket berhasil ditandai sudah packing dan otomatis dikirim (kurir instan: ${order.opsi_pengiriman}).`
     : 'Paket berhasil ditandai sudah packing.';
-  if (late.is_late) message = `PAKET TELAT (umur ${late.age_label}) — langsung kirim hari ini! ` + message;
+  if (late.is_late) message = `Paket terlambat (umur ${late.age_label}), kirim hari ini. ` + message;
 
   res.json({ status: 'ok', message, speech: buildScanSpeech(order), order: { ...updated, packed_by_name: req.user.full_name, late } });
 });

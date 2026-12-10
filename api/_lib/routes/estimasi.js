@@ -55,7 +55,7 @@ let configCache = { at: 0, potongan: null, prices: new Map(), ready: true };
 let skuOverrides = new Map(); // SKU (huruf besar, tanpa spasi) -> harga
 
 const normSku = (v) => String(v ?? '').replace(/[\s\u00A0\u200B-\u200D\uFEFF]+/g, '').toUpperCase();
-const CONFIG_MISSING_MSG = 'Tabel konfigurasi belum ada di database. Jalankan migration-estimasi-config.sql di Supabase SQL Editor dulu.';
+const CONFIG_MISSING_MSG = 'Tabel konfigurasi belum ada di database. Jalankan migration-estimasi-config.sql di Supabase SQL Editor.';
 const isCfgTableErr = (err) => /estimasi_(settings|sku_prices)/i.test(String((err && err.message) || ''));
 
 async function loadConfig(force = false) {
@@ -143,7 +143,7 @@ function resolveRange(preset, from, to) {
   }
   if (preset === 'custom') {
     const re = /^\d{4}-\d{2}-\d{2}$/;
-    if (!re.test(String(from || '')) || !re.test(String(to || ''))) throw new Error('Tanggal dari dan sampai wajib diisi (format YYYY-MM-DD)');
+    if (!re.test(String(from || '')) || !re.test(String(to || ''))) throw new Error('Tanggal awal dan akhir wajib diisi (format YYYY-MM-DD)');
     if (from > to) throw new Error('Tanggal awal tidak boleh setelah tanggal akhir');
     return { from, to, label: from === to ? labelTanggal(from) : `${from} s/d ${to}` };
   }
@@ -465,7 +465,7 @@ router.patch('/cs-input', requireAuth, requireRole('admin', 'cs'), async (req, r
     .select('no_pesanan');
   if (error) {
     if (/cs_input_(done|at)/i.test(error.message || '')) {
-      return res.status(500).json({ error: 'Kolom status input CS belum ada di database. Jalankan migration-estimasi-cs-input.sql di Supabase SQL Editor dulu.' });
+      return res.status(500).json({ error: 'Kolom status input CS belum ada di database. Jalankan migration-estimasi-cs-input.sql di Supabase SQL Editor.' });
     }
     return res.status(500).json({ error: 'Gagal menyimpan status: ' + error.message });
   }
@@ -551,7 +551,7 @@ router.get('/export', requireAuth, requireRole('admin', 'cs'), async (req, res) 
 
   const rangeDays = Math.round((new Date(`${range.to}T00:00:00Z`) - new Date(`${range.from}T00:00:00Z`)) / 86400000) + 1;
   if (rangeDays > EXPORT_MAX_RANGE_DAYS) {
-    return res.status(400).json({ error: `Rentang tanggal export maksimal ${EXPORT_MAX_RANGE_DAYS} hari (1 bulan). Sekarang: ${rangeDays} hari.` });
+    return res.status(400).json({ error: `Rentang tanggal export maksimal ${EXPORT_MAX_RANGE_DAYS} hari. Rentang yang dipilih ${rangeDays} hari.` });
   }
 
   const potongan = getPotongan(req, await loadConfig());

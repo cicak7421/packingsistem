@@ -75,11 +75,11 @@
     document.querySelectorAll('#todoTabs button').forEach((b) => b.classList.toggle('active', b.dataset.f === state.filter));
     const list = visible();
     if (!list.length) {
-      const msg = state.q ? 'Gak ada tugas yang cocok dengan pencarian.'
+      const msg = state.q ? 'Tidak ada tugas yang cocok dengan pencarian.'
         : state.filter === 'done' ? 'Belum ada tugas yang selesai.'
-        : state.filter === 'mine' ? 'Gak ada tugas yang dioper ke kamu. Aman!'
-        : state.filter === 'penting' ? 'Gak ada tugas penting yang belum selesai.'
-        : 'Semua tugas sudah beres. Mantap!';
+        : state.filter === 'mine' ? 'Tidak ada tugas yang ditugaskan kepada Anda.'
+        : state.filter === 'penting' ? 'Tidak ada tugas penting yang belum selesai.'
+        : 'Semua tugas sudah selesai.';
       $('todoList').innerHTML = `<div class="empty-state">${msg}</div>`;
       return;
     }
@@ -115,8 +115,8 @@
             : '<div class="hint">Belum ada catatan.</div>'}
         </div>
         <div class="todo-note-add">
-          <textarea rows="2" maxlength="1000" placeholder="Tulis catatan / update progres..." data-id="${t.id}" onkeydown="if(event.key==='Enter' && (event.ctrlKey||event.metaKey)){event.preventDefault(); addTodoNote(${t.id});}"></textarea>
-          <button type="button" class="btn" style="width:auto; margin:0;" onclick="addTodoNote(${t.id})">Simpan catatan</button>
+          <textarea rows="2" maxlength="1000" placeholder="Tulis catatan atau perkembangan..." data-id="${t.id}" onkeydown="if(event.key==='Enter' && (event.ctrlKey||event.metaKey)){event.preventDefault(); addTodoNote(${t.id});}"></textarea>
+          <button type="button" class="btn" style="width:auto; margin:0;" onclick="addTodoNote(${t.id})">Simpan Catatan</button>
         </div>
         <div class="todo-detail-actions">
           <label>Oper ke
@@ -125,7 +125,7 @@
               ${state.users.map((u) => `<option value="${u.id}"${u.id === t.assigned_to ? ' selected' : ''}>${esc(u.name)}${u.id === state.me ? ' (saya)' : ''}</option>`).join('')}
             </select>
           </label>
-          <button type="button" class="btn-outline" onclick="toggleTodoPenting(${t.id})">${t.prioritas === 'penting' ? 'Jadikan normal' : 'Tandai penting'}</button>
+          <button type="button" class="btn-outline" onclick="toggleTodoPenting(${t.id})">${t.prioritas === 'penting' ? 'Jadikan Normal' : 'Tandai Penting'}</button>
           ${canDelete ? `<button type="button" class="btn-outline todo-del" onclick="deleteTodo(${t.id})">Hapus</button>` : ''}
         </div>
       </div>` : '';
@@ -177,7 +177,7 @@
   window.submitTodo = async function () {
     const judul = $('todoJudul').value.trim();
     const msg = $('todoMsg');
-    if (!judul) { msg.textContent = 'Isi judul tugasnya dulu.'; $('todoJudul').focus(); return; }
+    if (!judul) { msg.textContent = 'Isi judul tugas terlebih dahulu.'; $('todoJudul').focus(); return; }
     const pr = document.querySelector('#todoPrioritas button.active');
     const btn = $('todoSubmitBtn');
     btn.disabled = true;
@@ -197,11 +197,11 @@
       ['todoJudul', 'todoNoPesanan', 'todoCatatan'].forEach((id) => { $(id).value = ''; });
       window.pickTodoPrioritas(document.querySelector('#todoPrioritas button[data-v="normal"]'));
       msg.textContent = '';
-      say('Tugas ditambahkan', 'ok');
+      say('Tugas ditambahkan.', 'ok');
       if (state.filter === 'done') state.filter = 'open';
       load();
     } catch (e) {
-      msg.textContent = e.message || 'Gagal menyimpan tugas';
+      msg.textContent = e.message || 'Gagal menyimpan tugas. Coba lagi.';
     } finally {
       btn.disabled = false;
     }
@@ -221,12 +221,12 @@
     const li = document.querySelector(`.todo-item[data-id="${id}"]`);
     if (li) li.classList.toggle('is-done', done);
     // Jeda sebentar biar animasi centangnya kelihatan sebelum item pindah dari daftar.
-    setTimeout(() => patch(id, { done }, done ? 'Tugas selesai ✓' : 'Tugas dibuka lagi'), 350);
+    setTimeout(() => patch(id, { done }, done ? 'Tugas ditandai selesai.' : 'Tugas dibuka kembali.'), 350);
   };
 
   window.assignTodo = function (id, sel) {
     const name = sel.value ? sel.options[sel.selectedIndex].text.replace(' (saya)', '') : 'semua CS';
-    patch(id, { assigned_to: sel.value || null }, 'Dioper ke ' + name);
+    patch(id, { assigned_to: sel.value || null }, 'Dioper ke ' + name + '.');
   };
 
   window.toggleTodoPenting = function (id) {
@@ -241,21 +241,21 @@
     ta.disabled = true;
     try {
       await api('/todo/' + id + '/notes', { method: 'POST', body: JSON.stringify({ text }) });
-      say('Catatan disimpan', 'ok');
+      say('Catatan disimpan.', 'ok');
       await load();
     } catch (e) {
-      say(e.message || 'Gagal menyimpan catatan', 'err');
+      say(e.message || 'Gagal menyimpan catatan. Coba lagi.', 'err');
       ta.disabled = false;
     }
   };
 
   window.deleteTodo = async function (id) {
     const t = state.todos.find((x) => x.id === id);
-    if (!confirm(`Hapus tugas "${t ? t.judul : ''}"?\n\nTugas dan semua catatannya hilang permanen.`)) return;
+    if (!confirm(`Hapus tugas "${t ? t.judul : ''}"?\n\nTugas dan semua catatannya akan terhapus permanen.`)) return;
     try {
       await api('/todo/' + id, { method: 'DELETE' });
       state.open.delete(id);
-      say('Tugas dihapus', 'ok');
+      say('Tugas dihapus.', 'ok');
     } catch (e) {
       say(e.message || 'Gagal menghapus', 'err');
     }

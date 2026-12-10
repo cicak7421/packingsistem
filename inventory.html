@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#ffffff">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <script>(function(){try{var t=localStorage.getItem("flowmua_theme_v2");if(!t)t="light";if(t==="dark")document.documentElement.setAttribute("data-theme","dark")}catch(e){}})()</script>
-<link rel="stylesheet" href="css/style.css?v=2b18e517">
+<link rel="stylesheet" href="css/style.css?v=2ee34d02">
 <!-- Font dimuat NON-blocking (tampilan langsung muncul pakai font sistem, lalu ganti mulus begitu font siap) -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"></noscript>
@@ -18,13 +18,13 @@
 <div id="appShell"></div>
 <script>(function(){var errs=[];addEventListener('error',function(e){var t=e.target;errs.push(t&&t.src?'Gagal memuat '+t.src.split('?')[0].replace(location.origin,''):(e.message||'error'));},true);addEventListener('unhandledrejection',function(e){errs.push(String(e.reason&&e.reason.message||e.reason));});setTimeout(function(){var s=document.getElementById('appShell');if(!s||s.firstElementChild)return;var b=document.createElement('div');b.style.cssText='position:fixed;inset:0;z-index:9999;background:#fff;display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,sans-serif';b.innerHTML='<div style="max-width:420px;text-align:center"><h2 style="margin:0 0 8px">Halaman gagal dimuat</h2><p style="color:#555;margin:0 0 14px">Coba muat ulang. Kalau tetap kosong, reset sesi lalu login lagi.</p><pre id="wdErr" style="text-align:left;background:#f4f4f6;padding:10px;border-radius:8px;font-size:12px;white-space:pre-wrap;max-height:120px;overflow:auto"></pre><button id="wdReload" style="padding:10px 16px;margin:4px;border:0;border-radius:8px;background:#1b2ab4;color:#fff;cursor:pointer">Muat ulang</button><button id="wdReset" style="padding:10px 16px;margin:4px;border:1px solid #ccc;border-radius:8px;background:#fff;cursor:pointer">Reset sesi &amp; login ulang</button></div>';document.body.appendChild(b);document.getElementById('wdErr').textContent=errs.length?errs.slice(0,5).join('\n'):'(tidak ada error tercatat)';document.getElementById('wdReload').onclick=function(){location.reload();};document.getElementById('wdReset').onclick=function(){try{localStorage.clear();}catch(e){}try{sessionStorage.clear();}catch(e){}location.href='/login.html';};},4000);})();</script>
 
-<script src="js/api.js?v=326b59e2"></script>
-<script src="js/ui.js?v=20a598de"></script>
+<script src="js/api.js?v=87807133"></script>
+<script src="js/ui.js?v=31fbae2c"></script>
 <script>renderAppShell('inventory');</script>
 
 <div class="container-wide">
-  <h1 class="page-title">Inventory Stock</h1>
-  <p class="page-subtitle">Pantau stok produk secara real-time. Stok otomatis berkurang begitu pesanan di-packing.</p>
+  <h1 class="page-title">Inventory</h1>
+  <p class="page-subtitle">Stok produk terkini. Stok berkurang otomatis saat pesanan dipacking.</p>
 
   <div class="inv-summary-row">
     <div class="stat-card">
@@ -43,7 +43,7 @@
 
   <div class="inv-charts-grid">
     <div class="card">
-      <div class="card-title">Pergerakan Stok (14 hari terakhir)</div>
+      <div class="card-title">Pergerakan Stok <span class="hint">14 hari terakhir</span></div>
       <div class="inv-chart-legend">
         <span><span class="inv-chart-dot" style="background:var(--ok);"></span> Masuk</span>
         <span><span class="inv-chart-dot" style="background:var(--danger);"></span> Keluar</span>
@@ -69,8 +69,8 @@
       <select id="invRakFilter" onchange="loadProducts()">
         <option value="">Semua Rak</option>
       </select>
-      <span class="hint" id="invLiveIndicator">● live</span>
-      <button class="btn-outline" style="width:auto; margin:0;" onclick="openRakManageModal()">🗂 Kelola Rak</button>
+      <span class="hint live-dot" id="invLiveIndicator">Live</span>
+      <button class="btn-outline" style="width:auto; margin:0;" onclick="openRakManageModal()">Kelola Rak</button>
       <button class="btn-outline" id="btnImportStock" onclick="openImportModal()" style="width:auto; margin:0; display:none;">⬆ Upload Stok (Excel)</button>
       <button class="btn" id="btnAddProduct" onclick="openProductForm()" style="width:auto; display:none;">+ Tambah Produk</button>
     </div>
@@ -91,7 +91,7 @@
     </div>
     <div style="margin-top:12px; max-height:70vh; overflow-y:auto; padding-right:2px;">
       <div class="inv-image-picker" id="pfImagePicker" onclick="document.getElementById('pfImageInput').click()">
-        <span id="pfImagePlaceholder">📷 Klik untuk pilih gambar produk</span>
+        <span id="pfImagePlaceholder">Klik untuk memilih gambar produk</span>
       </div>
       <input type="file" id="pfImageInput" accept="image/*" style="display:none;" onchange="onProductImageChosen(event)">
 
@@ -244,12 +244,12 @@
     </div>
     <div class="modal-actions">
       <button class="btn-outline" onclick="closeImportModal()">Tutup</button>
-      <button class="btn-outline" id="impPreviewBtn" onclick="previewImport()">1. Cek Dulu</button>
+      <button class="btn-outline" id="impPreviewBtn" onclick="previewImport()">1. Periksa File</button>
       <button class="btn" id="impApplyBtn" onclick="applyImport()" disabled>2. Terapkan</button>
     </div>
   </div>
 </div>
 
-<script src="js/inventory.js?v=78e78401"></script>
+<script src="js/inventory.js?v=92bfd645"></script>
 </body>
 </html>
