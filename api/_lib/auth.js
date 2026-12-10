@@ -13,14 +13,14 @@ function requireAuth(req, res, next) {
     req.user = payload; // { id, username, full_name, role }
     next();
   } catch (e) {
-    return res.status(401).json({ error: 'Sesi tidak valid, silakan login ulang' });
+    return res.status(401).json({ error: 'Sesi sudah habis. Login lagi.' });
   }
 }
 
 function requireRole(...roles) {
   return (req, res, next) => {
     if (!req.user || !roles.includes(req.user.role)) {
-      return res.status(403).json({ error: 'Akun ini tidak memiliki akses untuk tindakan ini.' });
+      return res.status(403).json({ error: 'Akun ini tidak punya akses untuk tindakan ini.' });
     }
     next();
   };
@@ -62,11 +62,11 @@ function requirePermission(key) {
       .eq('id', req.user.id)
       .maybeSingle();
     if (error || !freshUser || !freshUser.active) {
-      return res.status(401).json({ error: 'Sesi tidak valid, silakan login ulang' });
+      return res.status(401).json({ error: 'Sesi sudah habis. Login lagi.' });
     }
     const perms = effectivePermissions(freshUser);
     if (!perms[key]) {
-      return res.status(403).json({ error: 'Akun Anda tidak memiliki izin untuk tindakan ini. Hubungi admin.' });
+      return res.status(403).json({ error: 'Akun kamu tidak punya izin untuk tindakan ini. Hubungi admin.' });
     }
     next();
   };

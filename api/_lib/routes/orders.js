@@ -390,7 +390,7 @@ router.post('/:id/refresh-status', requireAuth, requireRole('admin', 'cs'), asyn
 
   if (fetchError) return res.status(500).json({ error: 'Gagal mengambil data pesanan' });
   if (!order) return res.status(404).json({ error: 'Pesanan tidak ditemukan' });
-  if (!order.no_resi) return res.status(400).json({ error: 'Pesanan ini belum memiliki No. Resi' });
+  if (!order.no_resi) return res.status(400).json({ error: 'Pesanan ini belum punya No. Resi' });
 
   let tracked;
   try {
@@ -557,7 +557,7 @@ router.post('/bulk-delete', requireAuth, requireRole('admin'), async (req, res) 
 });
 
 // Set/ubah manual siapa yang packing pesanan ini (dipakai di Tracking). Ini buat nutupin
-// kasus "Di-packing Oleh: N/A" -- pesanan yang ditandai sudah packing secara OTOMATIS (lewat
+// kasus "Dipacking Oleh: N/A" -- pesanan yang ditandai sudah packing secara OTOMATIS (lewat
 // import "Kirim Pesanan" atau cek resi kurir), bukan lewat scan asli di menu Scan Packing,
 // jadi kolom packed_by-nya kosong. Bisa juga dipakai admin/CS buat koreksi kalau salah orang.
 // Sengaja juga dipakai buat "ngasih kredit" performa packing ke packer yang dipilih manual di
@@ -605,7 +605,7 @@ router.patch('/:id/packed-by', requireAuth, requireRole('admin', 'cs'), async (r
 
   // Ikut sinkronin scan_log biar rekap "Performa Packing" (dihitung dari scan_log, BUKAN dari
   // orders.packed_by -- lihat get_packing_performance() di migration-performance.sql) ikut
-  // kekoreksi juga, gak cuma tampilan "Di-packing Oleh" doang.
+  // kekoreksi juga, gak cuma tampilan "Dipacking Oleh" doang.
   if (packerId !== null) {
     // Coba update dulu baris scan_log 'ok' yang udah ada buat pesanan ini (kasus koreksi salah
     // orang dari scan asli). scan_log cuma nyimpen 1 baris result='ok' per pesanan (lihat

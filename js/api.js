@@ -70,7 +70,7 @@ async function apiOnce(path, opts) {
     res = await fetch(API_BASE + path, { ...opts, headers, signal: opts.signal || (ctrl && ctrl.signal) });
   } catch (e) {
     if (e && e.name === 'AbortError') { const te = new Error('Server terlalu lama merespons. Coba lagi.'); te.transient = true; throw te; }
-    const ne = new Error('Koneksi internet bermasalah. Periksa koneksi lalu coba lagi.'); ne.transient = true; throw ne;
+    const ne = new Error('Koneksi internet bermasalah. Cek koneksi lalu coba lagi.'); ne.transient = true; throw ne;
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -83,7 +83,7 @@ async function apiOnce(path, opts) {
   if (res.status === 401 && path !== '/auth/login') {
     clearSession();
     window.location.href = '/login.html';
-    throw new Error('Sesi berakhir. Silakan login kembali.');
+    throw new Error('Sesi sudah habis. Login lagi.');
   }
   if (!res.ok) {
     const err = apiErrorFrom(res, data, rawText);
@@ -151,7 +151,7 @@ function requireLogin(allowedRoles) {
     return null;
   }
   if (allowedRoles && !allowedRoles.includes(user.role)) {
-    (window.__nativeAlert || alert).call(window, 'Akun Anda tidak memiliki akses ke halaman ini.');
+    (window.__nativeAlert || alert).call(window, 'Akun kamu tidak punya akses ke halaman ini.');
     window.location.href = '/login.html';
     return null;
   }
@@ -162,6 +162,14 @@ function requireLogin(allowedRoles) {
 // `late` datang dari backend (computeLate di api/_lib/lateHelpers.js):
 // { is_late, level: 'soon' | 'late' | 'critical' | null, age_label }
 // Telat = merah solid, kritis = merah tua + ikon api, hampir telat = kuning.
+// Nama platform disimpan huruf kecil di database ("shopee", "tiktok"); ini versi tampilannya.
+const PLATFORM_LABELS = { shopee: 'Shopee', tiktok: 'TikTok', lazada: 'Lazada', tokopedia: 'Tokopedia', manual: 'Manual' };
+function platformLabel(p) {
+  const key = String(p || '').trim().toLowerCase();
+  if (!key) return '';
+  return PLATFORM_LABELS[key] || key.charAt(0).toUpperCase() + key.slice(1);
+}
+
 function lateBadge(late, opts = {}) {
   if (!late || !late.level) return '';
   const cls = opts.tag ? ' tag-inline' : '';
@@ -193,9 +201,10 @@ async function loadLateAlertBar() {
       mount.parentNode.insertBefore(bar, mount.nextSibling);
     }
     const hrs = d.thresholds ? d.thresholds.late_hours : 24;
-    bar.innerHTML = `<span><b>${d.late_count} paket terlambat dikirim</b> (lebih dari ${hrs} jam)` +
+    // Bagian "late-alert-extra" disembunyikan di layar HP supaya bar tetap satu baris.
+    bar.innerHTML = `<span class="late-alert-text"><b>${d.late_count} paket terlambat dikirim</b><span class="late-alert-extra"> (lebih dari ${hrs} jam)</span>` +
       `${d.critical_count ? ` &middot; <b>${d.critical_count} kritis</b>` : ''}` +
-      `${d.soon_count ? ` &middot; ${d.soon_count} mendekati batas` : ''}</span><span class="late-alert-cta">Lihat</span>`;
+      `${d.soon_count ? `<span class="late-alert-extra"> &middot; ${d.soon_count} mendekati batas</span>` : ''}</span><span class="late-alert-cta">Lihat</span>`;
   } catch (e) { /* diamkan, bar tidak kritikal */ }
 }
 
@@ -244,6 +253,7 @@ const NAV_ICONS = {
   check: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9z"/><path d="m9 14 2 2 4-4"/>',
   tag: '<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
   chevron: '<path d="m15 6-6 6 6 6"/>',
+  menu: '<path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/>',
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
   list: '<path d="m3 6 1.5 1.5L7 5"/><path d="m3 12 1.5 1.5L7 11"/><path d="m3 18 1.5 1.5L7 17"/><path d="M11 6h10"/><path d="M11 12h10"/><path d="M11 18h10"/>',
   pack: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/><path d="m7.5 5.5 9 5"/>',
@@ -316,38 +326,11 @@ function themeIcons() {
 function toggleSidebar() {
   const on = document.body.classList.toggle('side-collapsed');
   try { localStorage.setItem('flowmua_side', on ? '1' : '0'); } catch (e) { /* abaikan */ }
-  setTimeout(() => positionNavPill(false), 280);
 }
 
 function toggleNavSheet(open) {
   const el = document.getElementById('navSheet');
   if (el) el.classList.toggle('open', open);
-}
-
-// ---------- Penanda menu aktif yang meluncur (pill) ----------
-// Pindah menu = pill geser mulus ke posisi baru. Antar halaman (halaman dimuat ulang), posisi
-// terakhir disimpan di sessionStorage lalu pill dianimasikan dari situ, jadi terasa nyambung.
-function positionNavPill(fromMemory) {
-  const nav = document.querySelector('.side-nav');
-  const pill = nav && nav.querySelector('.nav-pill');
-  const active = nav && nav.querySelector('a.active');
-  if (!pill || !active) return;
-  const top = active.offsetTop, h = active.offsetHeight;
-  if (!h) return;
-  const put = (t, hh) => { pill.style.transform = `translateY(${t}px)`; pill.style.height = hh + 'px'; };
-  let from = null;
-  if (fromMemory) { try { from = JSON.parse(sessionStorage.getItem('flowmua_pill') || 'null'); } catch (e) { /* abaikan */ } }
-  if (from && typeof from.t === 'number' && (from.t !== top || from.h !== h)) {
-    pill.style.transition = 'none';
-    put(from.t, from.h);
-    void pill.offsetWidth;
-    pill.style.transition = '';
-    requestAnimationFrame(() => put(top, h));
-  } else {
-    put(top, h);
-  }
-  pill.classList.add('ready');
-  try { sessionStorage.setItem('flowmua_pill', JSON.stringify({ t: top, h })); } catch (e) { /* abaikan */ }
 }
 
 // Pindah penanda aktif tanpa render ulang shell (dipakai saat pindah tab di dashboard).
@@ -362,9 +345,7 @@ function setShellActive(key) {
   const prim = mount.querySelector('.bottomnav button');
   if (prim) prim.classList.toggle('active', !mount.querySelector('.bottomnav a.active'));
   mount.dataset.shellKey = key;
-  positionNavPill(false);
 }
-window.addEventListener('resize', () => positionNavPill(false));
 
 function renderAppShell(activeKey) {
   const user = getUser();
@@ -400,41 +381,46 @@ function renderAppShell(activeKey) {
   const primary = needMenu ? prefer.map((k) => items.find((i) => i.key === k)).filter(Boolean).slice(0, 4) : items;
   const inPrimary = primary.some((i) => i.key === activeKey);
   const bottomLinks = primary.map((i) => `<a href="${i.href}" data-key="${i.key}" class="${i.key === activeKey ? 'active' : ''}">${navIcon(i.icon)}<span>${i.label.split(' ')[0]}</span>${count(i)}</a>`).join('');
-  const menuBtn = needMenu ? `<button type="button" class="${inPrimary ? '' : 'active'}" onclick="toggleNavSheet(true)">${navIcon('settings').replace('<svg', '<svg')}<span>Menu</span></button>` : '';
-  const sheetLinks = items.map((i) => `<a href="${i.href}" data-key="${i.key}" class="${i.key === activeKey ? 'active' : ''}">${navIcon(i.icon)}<span>${i.label}</span>${count(i)}</a>`).join('');
+  const menuBtn = needMenu ? `<button type="button" class="${inPrimary ? '' : 'active'}" onclick="toggleNavSheet(true)">${navIcon('menu')}<span>Menu</span></button>` : '';
+  const sheetLink = (i) => `<a href="${i.href}" data-key="${i.key}" class="${i.key === activeKey ? 'active' : ''}">${navIcon(i.icon)}<span>${i.label}</span>${count(i)}</a>`;
+  const sheetLinks = [1, 2, 3, 4].map((g) => {
+    const list = items.filter((i) => i.group === g);
+    return list.length ? `<div class="side-label">${NAV_GROUP_LABELS[g]}</div><div class="sheet-grid">${list.map(sheetLink).join('')}</div>` : '';
+  }).join('');
 
   mount.innerHTML = `
     <aside class="sidebar">
-      ${brand}
-      <div class="side-clock"><div class="clock-time" id="shellClockTime">--:--</div><div class="clock-date" id="shellClockDate"></div></div>
-      <nav class="side-nav" aria-label="Menu utama"><span class="nav-pill" aria-hidden="true"></span>${navHtml}</nav>
-      <div class="side-tools">
-        <button type="button" class="side-search" onclick="openCommandPalette()" title="Cari menu cepat (Ctrl + K)" aria-label="Cari menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Cari</span><kbd>Ctrl K</kbd></button>
-        <button type="button" class="side-theme theme-toggle" onclick="toggleTheme()" title="Ganti tema terang / gelap" aria-label="Ganti tema terang atau gelap">${themeIcons()}</button>
-        <button type="button" class="side-toggle" onclick="toggleSidebar()" title="Ciutkan / lebarkan menu" aria-label="Ciutkan atau lebarkan menu">${navIcon('chevron')}</button>
+      <div class="side-head">
+        ${brand}
+        <button type="button" class="side-btn side-search" onclick="openCommandPalette()" title="Cari menu (Ctrl + K)" aria-label="Cari menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+        <button type="button" class="side-btn side-toggle" onclick="toggleSidebar()" title="Ciutkan atau lebarkan menu" aria-label="Ciutkan atau lebarkan menu">${navIcon('chevron')}</button>
       </div>
+      <div class="side-clock"><span class="clock-date" id="shellClockDate"></span><span class="clock-time" id="shellClockTime"></span></div>
+      <nav class="side-nav" aria-label="Menu utama">${navHtml}</nav>
       <div class="side-user">
         <div class="side-user-info" onclick="openChangePasswordModal()" title="Ganti password">
           <span class="avatar">${initials(user.full_name)}</span>
           <span style="min-width:0;"><span class="u-name">${name}</span><span class="u-role">${role}</span></span>
         </div>
+        <button class="icon-btn theme-toggle" onclick="toggleTheme()" title="Ganti tema terang atau gelap" aria-label="Ganti tema terang atau gelap">${themeIcons()}</button>
         <button class="icon-btn" onclick="confirmLogout()" title="Keluar" aria-label="Keluar">${navIcon('logout')}</button>
       </div>
     </aside>
     <header class="topbar">
       ${brand}
       <div class="topbar-right">
-        <button class="icon-btn theme-toggle" onclick="toggleTheme()" title="Ganti tema terang / gelap" aria-label="Ganti tema terang atau gelap">${themeIcons()}</button>
+        <button class="icon-btn theme-toggle" onclick="toggleTheme()" title="Ganti tema terang atau gelap" aria-label="Ganti tema terang atau gelap">${themeIcons()}</button>
         <button class="icon-btn" onclick="openChangePasswordModal()" title="Ganti password" aria-label="Ganti password"><span class="avatar" style="width:28px;height:28px;font-size:11px;">${initials(user.full_name)}</span></button>
         <button class="icon-btn" onclick="confirmLogout()" title="Keluar" aria-label="Keluar">${navIcon('logout')}</button>
       </div>
     </header>
     ${items.length > 1 ? `<nav class="bottomnav" aria-label="Menu utama">${bottomLinks}${menuBtn}</nav>` : ''}
-    ${needMenu ? `<div class="sheet-overlay" id="navSheet" onclick="if(event.target===this)toggleNavSheet(false)"><div class="sheet"><h3>Semua menu</h3><div class="sheet-grid">${sheetLinks}</div></div></div>` : ''}
+    ${needMenu ? `<div class="sheet-overlay" id="navSheet" onclick="if(event.target===this)toggleNavSheet(false)"><div class="sheet"><h3>Semua Menu</h3>${sheetLinks}</div></div>` : ''}
   `;
   mount.dataset.shellKey = activeKey;
   document.body.classList.add('has-shell');
-  positionNavPill(true);
+  const activeLink = mount.querySelector('.side-nav a.active');
+  if (activeLink && activeLink.scrollIntoView) activeLink.scrollIntoView({ block: 'nearest' });
   tickShellClock();
   if (!window.__shellClockTimer) window.__shellClockTimer = visibleInterval(tickShellClock, 30000);
   if (!window.__lateAlertTimer) {
@@ -460,19 +446,19 @@ function ensureChangePasswordModal() {
       <div class="modal-header">
         <div>
           <div class="modal-title">Ganti Password</div>
-          <div class="modal-subtitle">Ubah password akun Anda</div>
+          <div class="modal-subtitle">Ubah password akun kamu</div>
         </div>
         <button class="modal-close" onclick="closeChangePasswordModal()">&times;</button>
       </div>
       <div style="margin-top:14px;">
-        <label>Password Lama</label>
-        <input id="cpOldPassword" type="password" placeholder="Masukkan password lama" autocomplete="current-password">
-        <label>Password Baru</label>
-        <input id="cpNewPassword" type="password" placeholder="Minimal 6 karakter" autocomplete="new-password">
-        <label>Ulangi Password Baru</label>
-        <input id="cpConfirmPassword" type="password" placeholder="Ulangi password baru" autocomplete="new-password">
+        <label for="cpOldPassword">Password lama</label>
+        <input id="cpOldPassword" type="password" autocomplete="current-password">
+        <label for="cpNewPassword">Password baru <span class="hint">Minimal 6 karakter</span></label>
+        <input id="cpNewPassword" type="password" autocomplete="new-password">
+        <label for="cpConfirmPassword">Ulangi password baru</label>
+        <input id="cpConfirmPassword" type="password" autocomplete="new-password">
         <div class="error-msg" id="cpErrorMsg" style="display:none;"></div>
-        <div class="error-msg" id="cpSuccessMsg" style="display:none; color: var(--primary); background: var(--bg);"></div>
+        <div class="error-msg is-ok" id="cpSuccessMsg" style="display:none;"></div>
       </div>
       <div class="modal-actions">
         <button class="btn-outline" onclick="closeChangePasswordModal()">Batal</button>

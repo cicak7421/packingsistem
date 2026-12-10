@@ -51,7 +51,7 @@
       state.todos = data.todos || [];
       fillSelects();
       $('todoNotice').innerHTML = data.ready === false
-        ? `<div class="card" style="border-color:var(--warn);"><b>To-Do belum aktif.</b> <span class="hint">${esc(data.message || '')}</span></div>`
+        ? `<div class="notice"><span><b>Tugas CS belum aktif.</b> ${esc(data.message || '')}</span></div>`
         : '';
       const c = data.counts || {};
       $('todoCountOpen').textContent = c.open ?? 0;
@@ -77,7 +77,7 @@
     if (!list.length) {
       const msg = state.q ? 'Tidak ada tugas yang cocok dengan pencarian.'
         : state.filter === 'done' ? 'Belum ada tugas yang selesai.'
-        : state.filter === 'mine' ? 'Tidak ada tugas yang ditugaskan kepada Anda.'
+        : state.filter === 'mine' ? 'Belum ada tugas untuk kamu.'
         : state.filter === 'penting' ? 'Tidak ada tugas penting yang belum selesai.'
         : 'Semua tugas sudah selesai.';
       $('todoList').innerHTML = `<div class="empty-state">${msg}</div>`;
@@ -116,7 +116,7 @@
         </div>
         <div class="todo-note-add">
           <textarea rows="2" maxlength="1000" placeholder="Tulis catatan atau perkembangan..." data-id="${t.id}" onkeydown="if(event.key==='Enter' && (event.ctrlKey||event.metaKey)){event.preventDefault(); addTodoNote(${t.id});}"></textarea>
-          <button type="button" class="btn" style="width:auto; margin:0;" onclick="addTodoNote(${t.id})">Simpan Catatan</button>
+          <button type="button" class="btn" onclick="addTodoNote(${t.id})">Simpan Catatan</button>
         </div>
         <div class="todo-detail-actions">
           <label>Oper ke
@@ -177,7 +177,7 @@
   window.submitTodo = async function () {
     const judul = $('todoJudul').value.trim();
     const msg = $('todoMsg');
-    if (!judul) { msg.textContent = 'Isi judul tugas terlebih dahulu.'; $('todoJudul').focus(); return; }
+    if (!judul) { msg.textContent = 'Isi judul tugas dulu.'; $('todoJudul').focus(); return; }
     const pr = document.querySelector('#todoPrioritas button.active');
     const btn = $('todoSubmitBtn');
     btn.disabled = true;
@@ -221,7 +221,7 @@
     const li = document.querySelector(`.todo-item[data-id="${id}"]`);
     if (li) li.classList.toggle('is-done', done);
     // Jeda sebentar biar animasi centangnya kelihatan sebelum item pindah dari daftar.
-    setTimeout(() => patch(id, { done }, done ? 'Tugas ditandai selesai.' : 'Tugas dibuka kembali.'), 350);
+    setTimeout(() => patch(id, { done }, done ? 'Tugas ditandai selesai.' : 'Tugas dibuka lagi.'), 350);
   };
 
   window.assignTodo = function (id, sel) {
@@ -251,7 +251,7 @@
 
   window.deleteTodo = async function (id) {
     const t = state.todos.find((x) => x.id === id);
-    if (!confirm(`Hapus tugas "${t ? t.judul : ''}"?\n\nTugas dan semua catatannya akan terhapus permanen.`)) return;
+    if (!confirm(`Hapus tugas "${t ? t.judul : ''}"?\n\nTugas dan semua catatannya terhapus permanen.`)) return;
     try {
       await api('/todo/' + id, { method: 'DELETE' });
       state.open.delete(id);

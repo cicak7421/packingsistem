@@ -190,9 +190,9 @@ function renderGrid(products) {
         <div class="inv-card-sku">${escapeHtml(p.sku)}${p.category ? ' · ' + escapeHtml(p.category) : ''}</div>
         <div class="inv-card-stock-row">
           <span class="inv-card-stock ${low ? 'inv-card-low' : ''}">${p.stock_qty}</span>
-          <span class="inv-card-unit">${escapeHtml(p.unit || 'pcs')}${low ? ' · <span style="color:var(--danger); font-weight:700;">Stok menipis</span>' : ''}</span>
+          <span class="inv-card-unit">${escapeHtml(p.unit || 'pcs')}</span>${low ? '<span class="badge badge-danger">Stok menipis</span>' : ''}
         </div>
-        ${(rakBadges || unallocBadge) ? `<div style="display:flex; flex-wrap:wrap; gap:5px; margin-top:2px;">${rakBadges} ${unallocBadge}</div>` : '<div class="hint">Belum ada lokasi rak</div>'}
+        ${(rakBadges || unallocBadge) ? `<div class="inv-card-raks">${rakBadges} ${unallocBadge}</div>` : '<div class="hint">Belum ada lokasi rak</div>'}
         ${canAdjustStock() ? `
         <div class="inv-card-actions">
           <button class="inv-qty-btn minus" onclick="openAdjustModal(${p.id}, 'minus')">− Kurang</button>
@@ -203,7 +203,7 @@ function renderGrid(products) {
       <div class="inv-card-footer">
         ${canAdjustStock() ? `<button class="btn-outline" onclick="openRakModal(${p.id})">Lokasi Rak</button>` : ''}
         ${canManageProducts() ? `<button class="btn-outline" onclick="openProductForm(${p.id})">Edit</button>` : ''}
-        ${canManageProducts() ? `<button class="btn-outline" style="color:var(--danger); border-color:var(--danger-soft);" onclick="deleteProduct(${p.id}, '${escapeAttr(p.name)}')">Hapus</button>` : ''}
+        ${canManageProducts() ? `<button class="btn-outline is-danger" onclick="deleteProduct(${p.id}, '${escapeAttr(p.name)}')">Hapus</button>` : ''}
       </div>` : ''}
     </div>`;
   }).join('');
@@ -318,8 +318,8 @@ function renderRakManageList() {
           <input id="rakEditKeterangan-${r.id}" type="text" value="${escapeAttr(r.keterangan || '')}" placeholder="Keterangan (opsional)" style="margin:0;">
           <div class="error-msg" id="rakEditError-${r.id}" style="display:none;"></div>
           <div style="display:flex; gap:6px;">
-            <button class="btn-outline" style="width:auto; margin:0; padding:5px 10px; font-size:11.5px;" onclick="cancelRenameRak()">Batal</button>
-            <button class="btn" style="width:auto; margin:0; padding:5px 10px; font-size:11.5px;" onclick="submitRenameRak(${r.id})">Simpan</button>
+            <button class="btn-outline btn-sm" onclick="cancelRenameRak()">Batal</button>
+            <button class="btn btn-sm" onclick="submitRenameRak(${r.id})">Simpan</button>
           </div>
         </div>
       `;
@@ -332,8 +332,8 @@ function renderRakManageList() {
       </div>
       ${canManageProducts() ? `
         <div style="display:flex; gap:6px;">
-          <button class="btn-outline" style="width:auto; margin:0; padding:5px 10px; font-size:11.5px;" onclick="startRenameRak(${r.id})">Ubah Nama</button>
-          <button class="btn-outline" style="width:auto; margin:0; padding:5px 10px; font-size:11.5px; color:var(--danger); border-color:var(--danger-soft);" onclick="deleteRak(${r.id})">Hapus</button>
+          <button class="btn-outline btn-sm" onclick="startRenameRak(${r.id})">Ubah Nama</button>
+          <button class="btn-outline btn-sm btn-danger-outline" onclick="deleteRak(${r.id})">Hapus</button>
         </div>
       ` : ''}
     </div>
@@ -515,7 +515,7 @@ function openAdjustModal(productId, mode) {
   document.getElementById('adjTitle').textContent = mode === 'plus' ? 'Tambah Stok' : 'Kurangi Stok';
   document.getElementById('adjSubtitle').textContent = `${p.name} · Stok saat ini: ${p.stock_qty} ${p.unit || 'pcs'}`;
   document.getElementById('adjQtyLabel').textContent = mode === 'plus' ? 'Jumlah ditambah' : 'Jumlah dikurangi';
-  document.getElementById('adjRakLabel').textContent = mode === 'plus' ? 'Masuk ke rak (opsional)' : 'Ambil dari rak (opsional)';
+  document.getElementById('adjRakLabel').innerHTML = `${mode === 'plus' ? 'Masuk ke rak' : 'Ambil dari rak'} <span class="hint">Opsional</span>`;
   document.getElementById('adjRakSelect').innerHTML = '<option value="">Tidak ditentukan</option>' + rakOptionsHtml();
   document.getElementById('adjQty').value = '';
   document.getElementById('adjNote').value = '';
@@ -644,7 +644,7 @@ function statBox(label, value, color) {
 
 async function previewImport() {
   const fd = buildImportForm();
-  if (!fd) return showImportError('Pilih file Excel terlebih dahulu.');
+  if (!fd) return showImportError('Pilih file Excel dulu.');
   document.getElementById('impError').style.display = 'none';
   const btn = document.getElementById('impPreviewBtn');
   btn.disabled = true; btn.textContent = 'Membaca file...';
@@ -686,14 +686,14 @@ async function previewImport() {
   } catch (e) {
     showImportError(e.message);
   } finally {
-    btn.disabled = false; btn.textContent = '1. Periksa File';
+    btn.disabled = false; btn.textContent = '1. Cek File';
   }
 }
 
 async function applyImport() {
-  if (!importPreviewed) return showImportError('Klik "Periksa File" sebelum menerapkan.');
+  if (!importPreviewed) return showImportError('Klik "Cek File" sebelum menerapkan.');
   const fd = buildImportForm();
-  if (!fd) return showImportError('Pilih file Excel terlebih dahulu.');
+  if (!fd) return showImportError('Pilih file Excel dulu.');
   if (!confirm('Terapkan perubahan stok sekarang? Stok produk akan langsung berubah.')) return;
   const btn = document.getElementById('impApplyBtn');
   btn.disabled = true; btn.textContent = 'Menyimpan...';

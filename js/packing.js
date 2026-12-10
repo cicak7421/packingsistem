@@ -13,7 +13,7 @@ function setScanMode(mode) {
   scanMode = mode === 'retur' ? 'retur' : 'packing';
   document.body.classList.toggle('mode-retur', scanMode === 'retur');
   document.querySelectorAll('#modeSwitch button').forEach((b) => b.classList.toggle('active', b.dataset.mode === scanMode));
-  document.getElementById('historyTitle').textContent = scanMode === 'retur' ? 'Riwayat retur hari ini' : 'Riwayat scan hari ini';
+  document.getElementById('historyTitle').textContent = scanMode === 'retur' ? 'Riwayat Retur Hari Ini' : 'Riwayat Scan Hari Ini';
   document.getElementById('resultArea').innerHTML = '';
   setScanStatus(scanMode === 'retur' ? 'Siap scan paket retur...' : 'Siap scan...');
   loadHistory();
@@ -216,9 +216,9 @@ function renderResult(status, message, order, speech, kind) {
     <div class="result-box ${cls}">
       <div class="icon">${icon}</div>
       <div class="msg">${escHtml(message)}</div>
-      ${speech ? `<div class="msg" style="font-size:1.25em;font-weight:700;margin-top:6px;">${escHtml(speech.text)}</div>` : ''}
-      ${speech && speech.items && speech.items.length > 3 ? `<div class="sub" style="text-align:left;">${speech.items.map((i) => `• ${escHtml(i.code)}: ${escHtml(i.qtyText)}`).join('<br>')}</div>` : ''}
-      ${late ? `<div style="margin:6px 0 4px;"><span class="badge badge-late${late.level === 'critical' ? ' badge-critical' : ''}">${late.level === 'critical' ? 'Kritis' : 'Terlambat'} ${escHtml(late.age_label)}</span></div>` : ''}
+      ${speech ? `<div class="msg speech">${escHtml(speech.text)}</div>` : ''}
+      ${speech && speech.items && speech.items.length > 3 ? `<div class="sub speech-items">${speech.items.map((i) => `${escHtml(i.code)}: ${escHtml(i.qtyText)}`).join('<br>')}</div>` : ''}
+      ${late ? `<div style="margin:8px 0 4px;"><span class="badge badge-late${late.level === 'critical' ? ' badge-critical' : ''}">${late.level === 'critical' ? 'Kritis' : 'Terlambat'} ${escHtml(late.age_label)}</span></div>` : ''}
       ${order ? `<div class="sub">No. Pesanan: ${escHtml(order.no_pesanan)}<br>No. Resi: ${escHtml(order.no_resi || '-')}</div>` : ''}
     </div>
   `;
@@ -241,11 +241,9 @@ async function loadReturHistory() {
     list.innerHTML = data.returs.slice(0, 15).map((r) => {
       const time = new Date(r.retur_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
       return `<div class="history-item">
-        <div class="row">
-          <span>${escHtml(r.no_resi || r.no_pesanan)}</span>
-          <span class="badge badge-ok">Retur</span>
-        </div>
-        <div class="time">${time}</div>
+        <span class="no">${escHtml(r.no_resi || r.no_pesanan)}</span>
+        <span class="time">${time}</span>
+        <span class="badge badge-ok">Retur</span>
       </div>`;
     }).join('');
   } catch (e) { /* diamkan */ }
@@ -267,11 +265,9 @@ async function loadHistory() {
       const label = s.result === 'ok' ? 'Berhasil' : 'Duplikat';
       const time = new Date(s.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
       return `<div class="history-item">
-        <div class="row">
-          <span>${s.no_pesanan || s.scanned_value}</span>
-          <span class="badge ${badge}">${label}</span>
-        </div>
-        <div class="time">${time}</div>
+        <span class="no">${escHtml(s.no_pesanan || s.scanned_value)}</span>
+        <span class="time">${time}</span>
+        <span class="badge ${badge}">${label}</span>
       </div>`;
     }).join('');
   } catch (e) { /* diamkan */ }
@@ -306,7 +302,7 @@ async function startScanner() {
   try {
     await loadQrLib();
   } catch (e) {
-    document.getElementById('reader').innerHTML = '<div class="empty-state">Scanner gagal dimuat. Periksa koneksi internet atau gunakan input manual di bawah.</div>';
+    document.getElementById('reader').innerHTML = '<div class="empty-state">Scanner gagal dimuat. Cek koneksi internet atau pakai input manual di bawah.</div>';
     toggleManual();
     return;
   }
@@ -343,17 +339,17 @@ async function startScanner() {
   const config = { fps: 15, qrbox: { width: 300, height: 140 }, aspectRatio: 1.7777778 };
   Html5Qrcode.getCameras().then((cameras) => {
     if (!cameras || cameras.length === 0) {
-      document.getElementById('reader').innerHTML = '<div class="empty-state">Kamera tidak ditemukan. Gunakan input manual di bawah.</div>';
+      document.getElementById('reader').innerHTML = '<div class="empty-state">Kamera tidak ditemukan. Pakai input manual di bawah.</div>';
       toggleManual();
       return;
     }
     const backCam = cameras.find((c) => /back|rear|environment/i.test(c.label)) || cameras[cameras.length - 1];
     html5QrCode.start(backCam.id, config, onScanSuccess).catch(() => {
-      document.getElementById('reader').innerHTML = '<div class="empty-state">Gagal membuka kamera. Periksa izin kamera di browser atau gunakan input manual.</div>';
+      document.getElementById('reader').innerHTML = '<div class="empty-state">Gagal membuka kamera. Cek izin kamera di browser atau pakai input manual.</div>';
       toggleManual();
     });
   }).catch(() => {
-    document.getElementById('reader').innerHTML = '<div class="empty-state">Tidak bisa mengakses kamera. Gunakan input manual di bawah.</div>';
+    document.getElementById('reader').innerHTML = '<div class="empty-state">Tidak bisa mengakses kamera. Pakai input manual di bawah.</div>';
     toggleManual();
   });
 }

@@ -30,6 +30,23 @@ function todayWIBDateStr() {
 function formatWIBDateLabel(dateStr) {
   return new Date(`${dateStr}T00:00:00Z`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 }
+// "2026-12-10" -> "10 Des 2026". Dipakai di kalender dan keterangan periode.
+function formatShortDate(dateStr, withYear = true) {
+  const opts = { day: 'numeric', month: 'short', timeZone: 'UTC' };
+  if (withYear) opts.year = 'numeric';
+  return new Date(`${dateStr}T00:00:00Z`).toLocaleDateString('id-ID', opts);
+}
+// Rentang tanggal yang enak dibaca: "11 Nov – 10 Des 2026" (tahun pertama ditulis hanya kalau beda).
+function formatDateRange(from, to) {
+  if (!from || !to) return formatShortDate(from || to);
+  if (from === to) return formatShortDate(from);
+  return `${formatShortDate(from, from.slice(0, 4) !== to.slice(0, 4))} – ${formatShortDate(to)}`;
+}
+// Label periode dari server untuk rentang custom masih "2026-12-01 s/d 2026-12-10"; di layar ditulis sebagai tanggal biasa.
+function prettyRangeLabel(label) {
+  const m = /^(\d{4}-\d{2}-\d{2}) s\/d (\d{4}-\d{2}-\d{2})$/.exec(String(label || ''));
+  return m ? formatDateRange(m[1], m[2]) : (label || '');
+}
 let shippingSummaryLastLoaded = 0; // timestamp ms — biar gak narik ulang di SETIAP interaksi dashboard
 const SHIPPING_SUMMARY_TTL_MS = 60000; // cache 60 detik, jasa kirim gak berubah tiap detik
 let dashboardShippingSummary = []; // hasil /orders/shipping-summary, dipakai isi dropdown & chip
@@ -194,12 +211,12 @@ function formatRupiah(raw) {
 }
 
 // Kolom tabel beda dikit tergantung status yang lagi dilihat: "belum packing" fokus ke
-// deadline (biar gampang kejar target kirim), "sudah packing" fokus ke siapa & kapan di-packing.
+// deadline (biar gampang kejar target kirim), "sudah packing" fokus ke siapa & kapan dipacking.
 // Kolom "Diimpor Oleh" & "Waktu Import" cuma buat log siapa yang input data & jam berapa --
 // khusus role admin (CS gak perlu tau ini, jadi kolomnya gak dimasukin sama sekali kalau
 // bukan admin, bukan cuma disembunyiin lewat CSS).
 const BELUM_PACKING_IMPORT_LOG_COLUMNS = [
-  { label: 'Diimpor Oleh', render: (o) => o.imported_by_name || 'N/A' },
+  { label: 'Diimport Oleh', render: (o) => o.imported_by_name || 'N/A' },
   { label: 'Waktu Import', render: (o) => (o.imported_at ? new Date(o.imported_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '-') },
 ];
 
@@ -214,38 +231,38 @@ const DASHBOARD_COLUMNS = {
   belum_packing: [
     { label: 'No. Pesanan', render: (o) => `${o.no_pesanan} ${affiliateTag(o)} ${lateBadge(o.late, { tag: true })}` },
     { label: 'Toko', render: (o) => o.toko || '-' },
-    { label: 'Platform', render: (o) => o.platform || '-' },
+    { label: 'Platform', render: (o) => platformLabel(o.platform) || '-' },
     { label: 'No. Resi', render: (o) => o.no_resi || '-' },
-    { label: 'Opsi Pengiriman', render: (o) => o.opsi_pengiriman || '-' },
+    { label: 'Jasa Kirim', render: (o) => o.opsi_pengiriman || '-' },
     { label: 'Penerima', render: (o) => o.nama_penerima || '-' },
-    { label: 'Waktu Pesanan Dibuat', render: (o) => o.waktu_pesanan_dibuat || '-' },
+    { label: 'Waktu Pesanan', render: (o) => o.waktu_pesanan_dibuat || '-' },
     { label: 'SKU', render: (o) => formatSkuChips(o.sku) },
     { label: 'Jumlah', render: (o) => totalSkuJumlah(o.sku, o.jumlah) },
-    { label: 'Subtotal Pesanan', render: (o) => formatRupiah(o.subtotal_pesanan) },
+    { label: 'Subtotal', render: (o) => formatRupiah(o.subtotal_pesanan) },
     ...(user && user.role === 'admin' ? BELUM_PACKING_IMPORT_LOG_COLUMNS : []),
   ],
   sudah_packing: [
     { label: 'No. Pesanan', render: (o) => `${o.no_pesanan} ${affiliateTag(o)} ${lateBadge(o.late, { tag: true })}` },
     { label: 'Toko', render: (o) => o.toko || '-' },
-    { label: 'Platform', render: (o) => o.platform || '-' },
+    { label: 'Platform', render: (o) => platformLabel(o.platform) || '-' },
     { label: 'No. Resi', render: (o) => o.no_resi || '-' },
-    { label: 'Opsi Pengiriman', render: (o) => o.opsi_pengiriman || '-' },
+    { label: 'Jasa Kirim', render: (o) => o.opsi_pengiriman || '-' },
     { label: 'Penerima', render: (o) => o.nama_penerima || '-' },
-    { label: 'Di-packing Oleh', render: (o) => o.packed_by_name || 'N/A' },
+    { label: 'Dipacking Oleh', render: (o) => o.packed_by_name || 'N/A' },
     { label: 'Waktu Packing', render: (o) => (o.packed_at ? new Date(o.packed_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '-') },
     { label: 'SKU', render: (o) => formatSkuChips(o.sku) },
     { label: 'Jumlah', render: (o) => totalSkuJumlah(o.sku, o.jumlah) },
-    { label: 'Subtotal Pesanan', render: (o) => formatRupiah(o.subtotal_pesanan) },
+    { label: 'Subtotal', render: (o) => formatRupiah(o.subtotal_pesanan) },
   ],
   telat: [
     { label: 'Umur', render: (o) => lateBadge(o.late) || '-' },
     { label: 'No. Pesanan', render: (o) => `${o.no_pesanan} ${affiliateTag(o)}` },
     { label: 'Toko', render: (o) => o.toko || '-' },
-    { label: 'Platform', render: (o) => o.platform || '-' },
+    { label: 'Platform', render: (o) => platformLabel(o.platform) || '-' },
     { label: 'No. Resi', render: (o) => o.no_resi || '-' },
-    { label: 'Opsi Pengiriman', render: (o) => o.opsi_pengiriman || '-' },
+    { label: 'Jasa Kirim', render: (o) => o.opsi_pengiriman || '-' },
     { label: 'Penerima', render: (o) => o.nama_penerima || '-' },
-    { label: 'Waktu Pesanan Dibuat', render: (o) => o.waktu_pesanan_dibuat || '-' },
+    { label: 'Waktu Pesanan', render: (o) => o.waktu_pesanan_dibuat || '-' },
     { label: 'Status Packing', render: (o) => packingBadgeSmall(o.status_packing) },
     { label: 'SKU', render: (o) => formatSkuChips(o.sku) },
     { label: 'Jumlah', render: (o) => totalSkuJumlah(o.sku, o.jumlah) },
@@ -253,12 +270,12 @@ const DASHBOARD_COLUMNS = {
   dikirim: [
     { label: 'No. Pesanan', render: (o) => `${o.no_pesanan} ${affiliateTag(o)}` },
     { label: 'Toko', render: (o) => o.toko || '-' },
-    { label: 'Platform', render: (o) => o.platform || '-' },
+    { label: 'Platform', render: (o) => platformLabel(o.platform) || '-' },
     { label: 'No. Resi', render: (o) => o.no_resi || '-' },
-    { label: 'Opsi Pengiriman', render: (o) => o.opsi_pengiriman || '-' },
+    { label: 'Jasa Kirim', render: (o) => o.opsi_pengiriman || '-' },
     { label: 'Penerima', render: (o) => o.nama_penerima || '-' },
     { label: 'Kota/Kabupaten', render: (o) => o.kota || '-' },
-    { label: 'Di-packing Oleh', render: (o) => o.packed_by_name || 'N/A' },
+    { label: 'Dipacking Oleh', render: (o) => o.packed_by_name || 'N/A' },
     { label: 'Waktu Dikirim', render: (o) => (o.dikirim_at ? new Date(o.dikirim_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '-') },
   ],
 };
@@ -359,10 +376,7 @@ function applyDashboardSummary(summary, status) {
   document.getElementById('countDikirim').textContent = summary.dikirim;
   document.getElementById('countTelat').textContent = summary.late_count ?? 0;
   const lateHours = summary.thresholds ? summary.thresholds.late_hours : 24;
-  document.getElementById('telatStatLabelHint').textContent = `(>${lateHours} jam)`;
-  document.getElementById('lateBanner').innerHTML = summary.late_count && status !== 'telat'
-    ? `<div class="late-banner" onclick="setDashboardStatus('telat')">${summary.late_count} paket terlambat dikirim (lebih dari ${lateHours} jam)${summary.critical_count ? `, ${summary.critical_count} kritis` : ''}. Klik untuk melihat daftarnya.</div>`
-    : '';
+  document.getElementById('telatStatLabelHint').textContent = `> ${lateHours} jam`;
 }
 
 async function loadDashboard(page = 1, opts = {}) {
@@ -423,18 +437,18 @@ async function loadDashboard(page = 1, opts = {}) {
 
     // Label & judul langsung diganti tanpa nunggu data apa pun.
     document.getElementById('dikirimStatLabelDate').textContent =
-      dikirimDate === todayWIBDateStr() ? '(Hari Ini)' : `(${formatWIBDateLabel(dikirimDate)})`;
+      dikirimDate === todayWIBDateStr() ? 'Hari ini' : formatWIBDateLabel(dikirimDate);
     renderCourierChips();
 
     const titleEl = document.getElementById('ordersCardTitle');
     document.getElementById('courierChips').parentElement.style.display = status === 'telat' ? 'none' : '';
     titleEl.innerHTML = status === 'telat'
-      ? 'Paket terlambat dikirim <span class="hint">(terlama di atas. Merah: terlambat, merah tua: kritis)</span>'
+      ? 'Paket Terlambat Dikirim <span class="hint">Terlama di atas</span>'
       : status === 'sudah_packing'
-      ? 'Pesanan sudah packing <span class="hint">(urut waktu packing terbaru)</span>'
+      ? 'Pesanan Sudah Packing <span class="hint">Terbaru di atas</span>'
       : status === 'dikirim'
-        ? `Pesanan sudah dikirim tanggal ${formatWIBDateLabel(dikirimDate)} <span class="hint">(urut waktu dikirim terbaru. Ganti tanggal melalui filter di atas tabel)</span>`
-        : 'Pesanan belum packing <span class="hint">(urut pesanan terlama)</span>';
+        ? `Pesanan Sudah Dikirim <span class="hint">${formatWIBDateLabel(dikirimDate)}, terbaru di atas</span>`
+        : 'Pesanan Belum Packing <span class="hint">Terlama di atas</span>';
 
     const list = await listPromise;
     if (reqId !== dashboardReqSeq) return; // sudah ada request yang lebih baru -> buang
@@ -453,7 +467,7 @@ async function loadDashboard(page = 1, opts = {}) {
           : '<td></td>')
         : '';
       return `<tr class="order-row ${lateRowClass(o)}" onclick="openOrderDetail(${o.id})">${cb}${columns.map((c) => `<td>${c.render(o, '')}</td>`).join('')}</tr>`;
-    }).join('') || `<tr><td colspan="${columns.length + (bulkEnabled ? 1 : 0)}" class="empty-state">${searchQuery ? 'Tidak ada pesanan yang cocok dengan pencarian.' : (status === 'telat' ? 'Tidak ada paket terlambat.' : status === 'belum_packing' ? 'Semua pesanan sudah di-packing.' : status === 'dikirim' ? `Belum ada pesanan yang ditandai dikirim tanggal ${formatWIBDateLabel(dikirimDate)}.` : 'Belum ada pesanan yang di-packing.')}</td></tr>`;
+    }).join('') || `<tr><td colspan="${columns.length + (bulkEnabled ? 1 : 0)}" class="empty-state">${searchQuery ? 'Tidak ada pesanan yang cocok dengan pencarian.' : (status === 'telat' ? 'Tidak ada paket terlambat.' : status === 'belum_packing' ? 'Semua pesanan sudah dipacking.' : status === 'dikirim' ? `Belum ada pesanan yang ditandai dikirim tanggal ${formatWIBDateLabel(dikirimDate)}.` : 'Belum ada pesanan yang dipacking.')}</td></tr>`;
 
     setOrdersLoading(false);
     renderDashboardPagination(list.total || 0);
@@ -530,8 +544,8 @@ async function bulkKirimSelected() {
   if (!ids.length) return;
   const confirmed = confirm(
     `Tandai ${ids.length} pesanan sebagai "Sudah Packing" dan "Sudah Dikirim" secara manual?\n\n` +
-    `Tindakan ini melewati proses scan barcode. Gunakan hanya jika paket sudah benar-benar dikirim ` +
-    `tetapi terlewat discan. Jangan gunakan jika belum yakin semua paket sudah keluar.`
+    `Tindakan ini melewati proses scan barcode. Pakai hanya kalau paket sudah benar-benar dikirim ` +
+    `tapi terlewat discan. Jangan pakai kalau belum yakin semua paket sudah keluar.`
   );
   if (!confirmed) return;
 
@@ -540,7 +554,7 @@ async function bulkKirimSelected() {
     clearOrderSelection();
     let msg = `${r.updated} pesanan berhasil ditandai dikirim.`;
     if (r.skipped) msg += `\n${r.skipped} pesanan dilewati (sudah dikirim atau tidak ditemukan).`;
-    if (r.stock_errors) msg += `\nPerhatian: potong stok otomatis gagal untuk ${r.stock_errors} pesanan. Periksa menu Inventory.`;
+    if (r.stock_errors) msg += `\nPerhatian: potong stok otomatis gagal untuk ${r.stock_errors} pesanan. Cek menu Inventory.`;
     alert(msg);
     loadDashboard(dashboardPage);
   } catch (e) {
@@ -556,7 +570,7 @@ async function bulkDeleteSelected() {
   if (!ids.length) return;
   if (!confirm(
     `Hapus permanen ${ids.length} pesanan yang dipilih?\n\n` +
-    `Data pesanan beserta riwayat scan akan terhapus dari sistem dan tidak bisa dikembalikan.`
+    `Data pesanan dan riwayat scan akan terhapus dari sistem dan tidak bisa dikembalikan.`
   )) return;
   const typed = prompt(`Ketik HAPUS untuk menghapus ${ids.length} pesanan:`);
   if (typed === null || typed.trim().toUpperCase() !== 'HAPUS') {
@@ -609,7 +623,7 @@ function loadPlatformSummary() {
         const select = document.getElementById('platformFilterSelect');
         const currentValue = select.value;
         select.innerHTML = '<option value="">Semua Platform</option>' +
-          dashboardPlatformSummary.map((p) => `<option value="${p.platform}">${p.platform} (${p.total})</option>`).join('');
+          dashboardPlatformSummary.map((p) => `<option value="${p.platform}">${platformLabel(p.platform)} (${p.total})</option>`).join('');
         select.value = currentValue;
       });
     } catch (e) { console.error(e); }
@@ -716,7 +730,7 @@ function resiBadgeSmall(status) {
 // Sebelumnya info ini muncul di layar scan packing. Sekarang cuma tampil di sini: detail
 // pesanan (klik baris di tabel) dan kartu hasil Tracking.
 function stockInfoHtml(d) {
-  if (!d || !d.packed) return '<span class="hint">Belum di-packing, stok belum dipotong.</span>';
+  if (!d || !d.packed) return '<span class="hint">Belum dipacking, stok belum dipotong.</span>';
   if (d.no_sku) return '<div class="stock-note stock-note-warn">Pesanan ini tidak punya SKU, jadi stok tidak dipotong.</div>';
   const out = [];
   if (d.deducted.length) {
@@ -727,7 +741,7 @@ function stockInfoHtml(d) {
       </div>`).join('')}</div>`);
   }
   if (d.not_deducted.length) {
-    out.push(`<div class="stock-note stock-note-warn"><b>Stok tidak terpotong:</b> ${d.not_deducted.map(escapeHtmlShell).join(', ')}<br>SKU belum terdaftar di Inventory atau pemotongan stok gagal. Periksa Inventory dan sesuaikan stok secara manual bila perlu.</div>`);
+    out.push(`<div class="stock-note stock-note-warn"><b>Stok tidak terpotong:</b> ${d.not_deducted.map(escapeHtmlShell).join(', ')}<br>SKU belum terdaftar di Inventory atau pemotongan stok gagal. Cek Inventory dan sesuaikan stok secara manual kalau perlu.</div>`);
   }
   if (!out.length) out.push('<span class="hint">Belum ada catatan potong stok untuk pesanan ini.</span>');
   return out.join('');
@@ -748,43 +762,43 @@ function openOrderDetail(id) {
   const o = dashboardOrdersById[id];
   if (!o) return;
 
-  const rows = [
-    ['No. Pesanan', o.no_pesanan],
+  const isAdmin = !!(user && user.role === 'admin');
+  const fmtDT = (v) => new Date(v).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+  const pesanan = [
     ['Toko', o.toko || '-'],
-    ['Platform', o.platform || '-'],
+    ['Platform', platformLabel(o.platform) || '-'],
     ['No. Resi', o.no_resi || '-'],
-    ['Opsi Pengiriman', o.opsi_pengiriman || '-'],
+    ['Jasa Kirim', o.opsi_pengiriman || '-'],
     ['SKU', formatSkuChips(o.sku)],
-    ['Total Jumlah Barang', totalSkuJumlah(o.sku, o.jumlah)],
-    ['Subtotal Pesanan', formatRupiah(o.subtotal_pesanan)],
-    ['Nama Pembeli', o.nama_pembeli || '-'],
+    ['Jumlah Barang', totalSkuJumlah(o.sku, o.jumlah)],
+    ['Subtotal', formatRupiah(o.subtotal_pesanan)],
+    ['Waktu Pesanan', o.waktu_pesanan_dibuat || '-'],
+  ];
+  if (o.late && o.late.level) pesanan.push(['Umur Pesanan', `${o.late.age_label} sejak dibuat`]);
+  const penerima = [
+    ['Pembeli', o.nama_pembeli || '-'],
     ['Penerima', o.nama_penerima || '-'],
     ['No. HP', o.no_hp || '-'],
     ['Alamat', o.alamat || '-'],
-    ['Kota/Kabupaten', o.kota || '-'],
-    ['Provinsi', o.provinsi || '-'],
-    ['Kode Pos', o.kode_pos || '-'],
-    ['Negara/Wilayah', o.negara || '-'],
-    ['Waktu Pesanan Dibuat', o.waktu_pesanan_dibuat || '-'],
+    ['Kota / Provinsi', [o.kota, o.provinsi, o.kode_pos, o.negara].filter(Boolean).join(', ') || '-'],
   ];
-  const isAdmin = !!(user && user.role === 'admin');
+  const proses = [];
   if (o.status_packing === 'sudah_packing') {
     // Khusus admin: field ini bisa diedit langsung dari modal (buat koreksi salah orang /
     // nutupin "N/A" pada pesanan yang ditandai sudah packing otomatis). Role lain tetap teks biasa.
-    rows.push(['Di-packing Oleh', isAdmin
-      ? `<div class="packed-by-edit"><select id="modalPacker-${o.id}" style="max-width:160px;"><option value="">-- N/A --</option></select><button class="btn-outline" style="padding:4px 10px; font-size:13px;" onclick="updatePackedByModal(${o.id})">Simpan</button></div>`
+    proses.push(['Dipacking Oleh', isAdmin
+      ? `<div class="packed-by-edit"><select id="modalPacker-${o.id}"><option value="">N/A</option></select><button class="btn-outline btn-sm" onclick="updatePackedByModal(${o.id})">Simpan</button></div>`
       : (o.packed_by_name || 'N/A')]);
-    rows.push(['Waktu Packing', o.packed_at ? new Date(o.packed_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '-']);
+    proses.push(['Waktu Packing', o.packed_at ? fmtDT(o.packed_at) : '-']);
   }
-  if (o.late && o.late.level) rows.push(['Umur Pesanan', `${o.late.age_label} sejak dibuat`]);
-  if ((o.status_resi === 'dikirim' || o.status_resi === 'diterima') && o.dikirim_at) {
-    rows.push(['Waktu Dikirim', new Date(o.dikirim_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })]);
-  }
-  if (o.is_affiliate) {
-    rows.push(['Nama Affiliate', o.affiliate_name || '-']);
-    rows.push(['Ongkir Affiliate', formatRupiah(o.affiliate_ongkir)]);
-    rows.push(['Motif Produk', o.affiliate_motif || '-']);
-  }
+  if ((o.status_resi === 'dikirim' || o.status_resi === 'diterima') && o.dikirim_at) proses.push(['Waktu Dikirim', fmtDT(o.dikirim_at)]);
+  const affiliate = o.is_affiliate ? [
+    ['Nama Affiliate', o.affiliate_name || '-'],
+    ['Ongkos Kirim', formatRupiah(o.affiliate_ongkir)],
+    ['Motif Produk', o.affiliate_motif || '-'],
+  ] : [];
+  const section = (title, list) => (list.length ? `<div class="modal-section">${title}</div>` + list.map(([label, value]) => `
+      <div class="modal-row"><span class="modal-label">${label}</span><span class="modal-value">${value}</span></div>`).join('') : '');
 
   document.getElementById('orderDetailBox').innerHTML = `
     <div class="modal-header">
@@ -801,17 +815,16 @@ function openOrderDetail(id) {
       ${lateBadge(o.late)}
       ${o.validated_at ? '<span class="badge badge-ok">Tervalidasi</span>' : ''}
     </div>
+    ${section('Pesanan', pesanan)}
+    ${section('Penerima', penerima)}
+    ${section('Packing dan pengiriman', proses)}
+    ${section('Affiliate', affiliate)}
     ${o.status_packing === 'sudah_packing' ? `
-      <div class="stock-section">
-        <div class="stock-section-title">Potong stok inventory</div>
-        <div id="orderStockInfo" class="stock-panel-body"><span class="hint">Memuat...</span></div>
-      </div>` : ''}
-    ${rows.map(([label, value]) => `
-      <div class="modal-row"><span class="modal-label">${label}</span><span class="modal-value">${value}</span></div>
-    `).join('')}
+      <div class="modal-section">Stok yang dipotong</div>
+      <div id="orderStockInfo" class="stock-panel-body"><span class="hint">Memuat...</span></div>` : ''}
     <div class="modal-actions">
-      <a class="btn-outline" style="display:inline-flex; align-items:center; text-decoration:none; justify-content:center;" href="/cek-pesanan.html?q=${encodeURIComponent(o.no_resi || o.no_pesanan)}">Cek &amp; Validasi</a>
-      <button class="btn-outline" onclick="goToTrackingFor('${(o.no_resi || o.no_pesanan).replace(/'/g, "\\'")}')">Lacak Pengiriman</button>
+      <a class="btn-outline" href="/cek-pesanan.html?q=${encodeURIComponent(o.no_resi || o.no_pesanan)}">Cek &amp; Validasi</a>
+      <button class="btn-outline" onclick="goToTrackingFor('${(o.no_resi || o.no_pesanan).replace(/'/g, "\\'")}')">Lacak Paket</button>
       ${bypassKirimButtonHtml(o)}
     </div>
     ${deleteOrderButtonHtml(o)}
@@ -821,7 +834,7 @@ function openOrderDetail(id) {
   if (o.status_packing === 'sudah_packing') loadStockInfo(o.id, 'orderStockInfo');
 }
 
-// Update "Di-packing Oleh" langsung dari modal detail pesanan. KHUSUS ADMIN -- select-nya
+// Update "Dipacking Oleh" langsung dari modal detail pesanan. KHUSUS ADMIN -- select-nya
 // cuma dirender kalau isAdmin true (lihat openOrderDetail), tapi endpoint-nya sendiri juga
 // udah dibatasi requireRole('admin','cs') di backend sebagai lapisan kedua.
 async function updatePackedByModal(id) {
@@ -843,8 +856,8 @@ async function updatePackedByModal(id) {
 function deleteOrderButtonHtml(o) {
   if (!user || user.role !== 'admin') return '';
   return `
-    <div style="margin-top:14px; padding-top:14px; border-top:1px solid var(--border);">
-      <button class="btn-outline" style="width:100%; color:var(--danger); border-color:var(--danger);" onclick="deleteOrder(${o.id})">Hapus Pesanan Ini</button>
+    <div class="modal-danger-zone">
+      <button class="btn-ghost is-danger" onclick="deleteOrder(${o.id})">Hapus pesanan ini</button>
     </div>
   `;
 }
@@ -852,16 +865,16 @@ function deleteOrderButtonHtml(o) {
 async function deleteOrder(id) {
   const o = dashboardOrdersById[id];
   const label = o ? (o.no_pesanan || id) : id;
-  // Kalau pesanannya udah sempat di-packing/dikirim, kasih peringatan ekstra tegas --
+  // Kalau pesanannya udah sempat dipacking/dikirim, kasih peringatan ekstra tegas --
   // ini beda kasus sama "salah import kolom kosong", jadi lebih rawan kalau kehapus gak sengaja.
   const sudahDiproses = o && (o.status_packing === 'sudah_packing' || (o.status_resi && o.status_resi !== 'belum_dikirim'));
   const warningExtra = sudahDiproses
-    ? '\n\nPerhatian: pesanan ini sudah di-packing atau dikirim. Tetap hapus?'
+    ? '\n\nPerhatian: pesanan ini sudah dipacking atau dikirim. Tetap hapus?'
     : '';
   const confirmed = confirm(
     `Hapus permanen pesanan ${label}?\n\n` +
-    `Data pesanan ini beserta riwayat scan akan terhapus dari sistem dan tidak bisa dikembalikan. ` +
-    `Gunakan hanya untuk membersihkan data hasil salah import.${warningExtra}`
+    `Data pesanan ini dan riwayat scan akan terhapus dari sistem dan tidak bisa dikembalikan. ` +
+    `Pakai hanya untuk membersihkan data hasil salah import.${warningExtra}`
   );
   if (!confirmed) return;
 
@@ -885,7 +898,7 @@ async function deleteOrder(id) {
 function bypassKirimButtonHtml(o) {
   if (!user || user.role !== 'admin') return '';
   if (o.status_resi && o.status_resi !== 'belum_dikirim') return '';
-  return `<button class="btn" style="background:var(--danger); flex:1;" onclick="bypassKirimOrder(${o.id})">Kirim (Bypass)</button>`;
+  return `<button class="btn" style="flex:1;" onclick="bypassKirimOrder(${o.id})" title="Tandai sudah packing dan sudah dikirim tanpa scan">Tandai Dikirim Manual</button>`;
 }
 
 async function bypassKirimOrder(id) {
@@ -893,8 +906,8 @@ async function bypassKirimOrder(id) {
   const label = o ? (o.no_pesanan || id) : id;
   const confirmed = confirm(
     `Tandai pesanan ${label} sebagai "Sudah Packing" dan "Sudah Dikirim" secara manual?\n\n` +
-    `Tindakan ini melewati proses scan barcode. Gunakan hanya jika paket sudah benar-benar dikirim ` +
-    `tetapi terlewat discan. Jangan gunakan jika belum yakin paket sudah keluar.`
+    `Tindakan ini melewati proses scan barcode. Pakai hanya kalau paket sudah benar-benar dikirim ` +
+    `tapi terlewat discan. Jangan pakai kalau belum yakin paket sudah keluar.`
   );
   if (!confirmed) return;
 
@@ -931,14 +944,14 @@ function goToTrackingFor(query) {
 // Opsi "Timpa data lama" cuma ditampilkan buat admin (server juga menolak non-admin dengan 403).
 (function showTimpaOptionForAdmin() {
   const wrap = document.getElementById('timpaWrap');
-  if (wrap && user && user.role === 'admin') wrap.style.display = 'block';
+  if (wrap && user && user.role === 'admin') wrap.style.display = 'flex';
 })();
 
 async function doImport() {
   const fileInput = document.getElementById('fileInput');
   const resultEl = document.getElementById('importResult');
   if (!fileInput.files[0]) {
-    resultEl.innerHTML = '<div class="error-msg">Pilih file terlebih dahulu.</div>';
+    resultEl.innerHTML = '<div class="error-msg">Pilih file dulu.</div>';
     return;
   }
   const timpaEl = document.getElementById('timpaCheck');
@@ -970,7 +983,7 @@ async function doImport() {
     const timpaInfo = data.timpa
       ? `<div class="sub" style="margin-top:4px;">Mode timpa: ${Math.max(0, data.pesanan_duplikat || 0)} pesanan lama ditimpa datanya.</div>`
         + (data.ditimpa_sudah_diproses_berubah
-          ? `<div class="sub" style="color:var(--warn); margin-top:4px;">${data.ditimpa_sudah_diproses_berubah} pesanan sudah packing/dikirim dan SKU/jumlahnya berubah (stok sudah terpotong berdasarkan data lama, periksa Inventory bila perlu): ${(data.ditimpa_sudah_diproses_berubah_list || []).join(', ')}${data.ditimpa_sudah_diproses_berubah > (data.ditimpa_sudah_diproses_berubah_list || []).length ? ', ...' : ''}</div>`
+          ? `<div class="sub" style="color:var(--warn); margin-top:4px;">${data.ditimpa_sudah_diproses_berubah} pesanan sudah packing/dikirim dan SKU/jumlahnya berubah (stok sudah terpotong berdasarkan data lama, cek Inventory kalau perlu): ${(data.ditimpa_sudah_diproses_berubah_list || []).join(', ')}${data.ditimpa_sudah_diproses_berubah > (data.ditimpa_sudah_diproses_berubah_list || []).length ? ', ...' : ''}</div>`
           : '')
       : '';
     resultEl.innerHTML = `<div class="result-box result-ok">
@@ -1054,7 +1067,7 @@ function afRenderPreview(parsed) {
   if (n === 0) {
     html += `<div class="error-msg" style="margin-top:14px;">Tidak ada resi Advance Fulfilment yang terbaca dari ${parsed.total_halaman} halaman. Pastikan file-nya PDF batch resi dari Shopee (bukan hasil scan/foto).</div>`;
   } else {
-    html += `<div class="result-box result-ok" style="padding:16px 18px;"><div class="msg">${n} resi terbaca dari ${parsed.total_halaman} halaman</div><div class="sub">Periksa data di bawah, lalu klik Simpan. Harga akan diisi "-".</div></div>`;
+    html += `<div class="result-box result-ok" style="padding:16px 18px;"><div class="msg">${n} resi terbaca dari ${parsed.total_halaman} halaman</div><div class="sub">Cek data di bawah, lalu klik Simpan. Harga akan diisi "-".</div></div>`;
   }
 
   if (parsed.gagal.length) {
@@ -1100,7 +1113,7 @@ async function afReadPdf() {
   const btn = document.getElementById('afReadBtn');
   const file = fileInput.files[0];
   if (!file) {
-    resultEl.innerHTML = '<div class="error-msg">Pilih file PDF terlebih dahulu.</div>';
+    resultEl.innerHTML = '<div class="error-msg">Pilih file PDF dulu.</div>';
     return;
   }
   afParsed = null;
@@ -1127,7 +1140,7 @@ async function afReadPdf() {
     }
   } catch (e) {
     let msg = e && e.message ? e.message : 'Gagal membaca file';
-    if (e && e.name === 'PasswordException') msg = 'PDF ini dikunci dengan password sehingga tidak bisa dibaca.';
+    if (e && e.name === 'PasswordException') msg = 'PDF ini dikunci password, jadi tidak bisa dibaca.';
     else if (e && e.name === 'InvalidPDFException') msg = 'File ini bukan PDF yang valid.';
     resultEl.innerHTML = `<div class="result-box result-danger"><div class="icon">${statusIcon('warn')}</div><div class="msg">${escapeHtmlShell(msg)}</div></div>`;
   } finally {
@@ -1415,7 +1428,7 @@ async function doKirimPesanan() {
   const resultEl = document.getElementById('kirimPesananResult');
   const failedCard = document.getElementById('kirimPesananFailedCard');
   if (!fileInput.files[0]) {
-    resultEl.innerHTML = '<div class="error-msg">Pilih file terlebih dahulu.</div>';
+    resultEl.innerHTML = '<div class="error-msg">Pilih file dulu.</div>';
     return;
   }
   const packerSelect = document.getElementById('kirimPesananPackerSelect');
@@ -1475,7 +1488,7 @@ async function downloadKirimPesananFailed() {
     a.remove();
     window.URL.revokeObjectURL(url);
   } catch (e) {
-    alert(e.message || 'Gagal mengunduh data pesanan yang gagal. Coba lagi.');
+    alert(e.message || 'Daftar pesanan yang gagal tidak bisa di-download. Coba lagi.');
   }
 }
 
@@ -1516,7 +1529,7 @@ async function doExport() {
   const resultEl = document.getElementById('exportResult');
 
   if (!from || !to) {
-    resultEl.innerHTML = '<div class="error-msg">Pilih tanggal awal dan tanggal akhir terlebih dahulu.</div>';
+    resultEl.innerHTML = '<div class="error-msg">Pilih tanggal awal dan tanggal akhir dulu.</div>';
     return;
   }
   if (new Date(to) < new Date(from)) {
@@ -1541,7 +1554,7 @@ async function doExport() {
       return;
     }
     if (!res.ok) {
-      let msg = 'Gagal mengekspor data. Coba lagi.';
+      let msg = 'Export gagal. Coba lagi.';
       try { const err = await res.json(); msg = err.error || msg; } catch (e) {}
       throw new Error(msg);
     }
@@ -1556,8 +1569,8 @@ async function doExport() {
     window.URL.revokeObjectURL(url);
     resultEl.innerHTML = `<div class="result-box result-ok">
       <div class="icon">${statusIcon('ok')}</div>
-      <div class="msg">File berhasil diunduh</div>
-      <div class="sub">Periode ${from} s/d ${to}</div>
+      <div class="msg">File sudah di-download</div>
+      <div class="sub">Periode ${formatDateRange(from, to)}</div>
     </div>`;
   } catch (e) {
     resultEl.innerHTML = `<div class="result-box result-danger"><div class="icon">${statusIcon('warn')}</div><div class="msg">${e.message}</div></div>`;
@@ -1590,30 +1603,28 @@ function trackingLinkHtml(o) {
   // hemat kuota) -- arahkan langsung ke halaman resmi kurirnya.
   if (o.status_resi === 'belum_dikirim' || !o.trackingLink) return '';
   const link = o.trackingLink;
-  const copyBtn = `<button type="button" class="btn-outline" style="padding:2px 8px; font-size:12px;" onclick="navigator.clipboard.writeText('${(o.no_resi || '').replace(/'/g, "\\'")}'); this.textContent='Disalin!'; setTimeout(()=>this.textContent='Salin Resi', 1500);">Salin Resi</button>`;
+  const copyBtn = `<button type="button" class="btn-outline btn-sm" onclick="navigator.clipboard.writeText('${(o.no_resi || '').replace(/'/g, "\\'")}'); this.textContent='Disalin'; setTimeout(()=>this.textContent='Salin Resi', 1500);">Salin Resi</button>`;
   return `
-    <div class="order-meta" style="margin-top:4px;">
-      <a href="${link.url}" target="_blank" rel="noopener" class="btn-outline" style="display:inline-block; padding:4px 10px; font-size:13px;">Lacak di ${link.courierName}</a>
+    <div class="track-links">
+      <a href="${link.url}" target="_blank" rel="noopener" class="btn-outline btn-sm">Lacak di ${link.courierName}</a>
       ${link.deepLink ? '' : copyBtn}
-      ${link.deepLink ? '' : `<div class="hint" style="margin-top:4px;">Tempel No. Resi (${o.no_resi}) di halaman ${link.courierName}.</div>`}
+      ${link.deepLink ? '' : `<span class="hint">Tempel No. Resi di halaman ${link.courierName}.</span>`}
     </div>
   `;
 }
 
 function trackingInfoHtml(o) {
-  if (o.trackError) {
-    return `<div class="order-meta" style="margin-top:4px;"><div class="error-msg">${o.trackError}</div></div>`;
-  }
+  if (o.trackError) return `<div class="error-msg" style="margin:14px 0 0;">${o.trackError}</div>`;
   const linkHtml = trackingLinkHtml(o);
   if (!o.resi_last_checked_at) return linkHtml;
   const checkedAt = new Date(o.resi_last_checked_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
   const history = Array.isArray(o.resi_history) ? o.resi_history : [];
   const historyHtml = history.length ? `
-    <details style="margin-top:6px;">
-      <summary style="cursor:pointer;">Lihat riwayat perjalanan (${history.length})</summary>
-      <div style="margin-top:6px; font-size:13px;">
+    <details class="plain" style="margin-top:8px;">
+      <summary>Riwayat perjalanan (${history.length})</summary>
+      <div style="margin-top:6px;">
         ${history.map((h) => `
-          <div style="padding:4px 0; border-bottom:1px solid #eee;">
+          <div class="track-step">
             <div>${h.desc || '-'}</div>
             <div class="hint">${h.date || ''}${h.location ? ' · ' + h.location : ''}</div>
           </div>
@@ -1622,9 +1633,10 @@ function trackingInfoHtml(o) {
     </details>
   ` : '';
   return `
-    <div class="order-meta" style="margin-top:4px;">
-      <div>Status kurir terbaru: <strong>${o.resi_courier_status || '-'}</strong></div>
-      <div class="hint">Terakhir dicek: ${checkedAt}</div>
+    <div class="track-box">
+      <div class="lbl">Status terbaru dari kurir</div>
+      <div class="track-status">${o.resi_courier_status || '-'}</div>
+      <div class="hint">Dicek ${checkedAt}</div>
       ${historyHtml}
     </div>
     ${linkHtml}
@@ -1633,45 +1645,55 @@ function trackingInfoHtml(o) {
 
 function renderOrderCards(orders) {
   document.getElementById('searchResults').innerHTML = orders.map((o) => `
-    <div class="card order-card ${o.late && o.late.is_late ? 'cv-late' : ''}" style="${o.late && o.late.is_late ? 'border-left:5px solid var(--danger);' : ''}">
+    <div class="card order-card ${o.late && o.late.is_late ? 'cv-late' : ''}">
       <div class="order-top">
         <div>
           <div class="order-id">${o.no_pesanan}</div>
-          ${(o.toko || o.platform) ? `<div class="hint">${[o.toko, o.platform].filter(Boolean).join(' · ')}</div>` : ''}
-          <div class="order-resi">Resi: ${o.no_resi || '-'} ${o.opsi_pengiriman ? `<span class="hint">(${o.opsi_pengiriman})</span>` : ''}</div>
+          ${(o.toko || o.platform) ? `<div class="order-resi">${[o.toko, platformLabel(o.platform)].filter(Boolean).join(' · ')}</div>` : ''}
         </div>
-        <div style="text-align:right;">
-          ${packingBadge(o.status_packing)}<br>
-          <span style="margin-top:4px; display:inline-block;">${resiBadge(o.status_resi)}</span>
-          ${o.late && o.late.level ? `<br><span style="margin-top:4px; display:inline-block;">${lateBadge(o.late)}</span>` : ''}
+        <div class="cv-badges">
+          ${packingBadge(o.status_packing)}
+          ${resiBadge(o.status_resi)}
+          ${o.late && o.late.level ? lateBadge(o.late) : ''}
         </div>
       </div>
-      <div class="order-meta">
-        <div>Penerima: ${o.nama_penerima || '-'} (${o.kota || '-'})</div>
-        <div>Alamat: ${o.alamat || '-'}</div>
-        <div>Pesanan dibuat: ${o.waktu_pesanan_dibuat || '-'}</div>
-        <div>SKU: ${formatSkuInline(o.sku)} &middot; Subtotal: ${formatRupiah(o.subtotal_pesanan)}</div>
-        ${o.status_packing === 'sudah_packing' ? `<div>Di-packing oleh: <strong>${o.packed_by_name || 'N/A'}</strong> pada ${o.packed_at || 'N/A'}</div>` : ''}
+      <div class="cv-grid">
+        <div><span class="lbl">No. Resi</span>${o.no_resi || '-'}</div>
+        <div><span class="lbl">Jasa Kirim</span>${o.opsi_pengiriman || '-'}</div>
+        <div><span class="lbl">Waktu Pesanan</span>${o.waktu_pesanan_dibuat || '-'}</div>
+        <div><span class="lbl">Penerima</span>${o.nama_penerima || '-'}${o.kota ? ', ' + o.kota : ''}</div>
+        <div><span class="lbl">SKU</span>${formatSkuInline(o.sku)}</div>
+        <div><span class="lbl">Subtotal</span>${formatRupiah(o.subtotal_pesanan)}</div>
+        <div class="wide"><span class="lbl">Alamat</span>${o.alamat || '-'}</div>
+        ${o.status_packing === 'sudah_packing' ? `<div class="wide"><span class="lbl">Dipacking Oleh</span>${o.packed_by_name || 'N/A'}${o.packed_at ? ' · ' + new Date(o.packed_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : ''}</div>` : ''}
       </div>
       ${trackingInfoHtml(o)}
       ${o.status_packing === 'sudah_packing' ? `
       <details class="stock-details" ontoggle="if (this.open && !this.dataset.loaded) { this.dataset.loaded = '1'; loadStockInfo(${o.id}, 'stockInfo-card-${o.id}'); }">
-        <summary>Info potong stok</summary>
+        <summary>Stok yang dipotong</summary>
         <div id="stockInfo-card-${o.id}" class="stock-panel-body"><span class="hint">Memuat...</span></div>
       </details>` : ''}
-      <div class="order-actions">
-        <select id="resi-${o.id}">
-          <option value="belum_dikirim" ${o.status_resi === 'belum_dikirim' ? 'selected' : ''}>Belum Dikirim</option>
-          <option value="dikirim" ${o.status_resi === 'dikirim' ? 'selected' : ''}>Dikirim</option>
-          <option value="diterima" ${o.status_resi === 'diterima' ? 'selected' : ''}>Diterima</option>
-        </select>
-        <button class="btn-outline" onclick="updateResi(${o.id})">Update</button>
-      </div>
-      <div class="order-actions" style="margin-top:6px;">
-        <select id="packer-${o.id}">
-          <option value="">-- Packing oleh: N/A --</option>
-        </select>
-        <button class="btn-outline" onclick="updatePackedBy(${o.id})">Update</button>
+      <div class="order-edit">
+        <div>
+          <label for="resi-${o.id}">Status pengiriman</label>
+          <div class="form-inline">
+            <select id="resi-${o.id}">
+              <option value="belum_dikirim" ${o.status_resi === 'belum_dikirim' ? 'selected' : ''}>Belum Dikirim</option>
+              <option value="dikirim" ${o.status_resi === 'dikirim' ? 'selected' : ''}>Dikirim</option>
+              <option value="diterima" ${o.status_resi === 'diterima' ? 'selected' : ''}>Diterima</option>
+            </select>
+            <button class="btn-outline" onclick="updateResi(${o.id})">Simpan</button>
+          </div>
+        </div>
+        <div>
+          <label for="packer-${o.id}">Dipacking oleh</label>
+          <div class="form-inline">
+            <select id="packer-${o.id}">
+              <option value="">N/A</option>
+            </select>
+            <button class="btn-outline" onclick="updatePackedBy(${o.id})">Simpan</button>
+          </div>
+        </div>
       </div>
     </div>
   `).join('');
@@ -1693,7 +1715,7 @@ async function doSearch() {
   try {
     const data = await api('/orders/search?q=' + encodeURIComponent(q));
     if (data.orders.length === 0) {
-      resultsEl.innerHTML = '<div class="empty-state">Pesanan tidak ditemukan. Periksa kembali nomornya. Pesanan mungkin belum diimport ke sistem.</div>';
+      resultsEl.innerHTML = '<div class="empty-state">Pesanan tidak ditemukan. Cek lagi nomornya. Bisa jadi pesanannya belum diimport.</div>';
       return;
     }
 
@@ -1703,7 +1725,7 @@ async function doSearch() {
       return;
     }
 
-    resultsEl.innerHTML = '<div class="empty-state">Mencari dan memeriksa status terbaru ke kurir...</div>';
+    resultsEl.innerHTML = '<div class="empty-state">Mencari dan mengecek status terbaru ke kurir...</div>';
     const withTracking = await Promise.all(data.orders.map(async (o) => {
       if (!o.no_resi || o.status_resi !== 'belum_dikirim') return o;
       try {
@@ -1745,10 +1767,10 @@ async function updatePackedBy(id) {
 // ---------- Kelola Akun ----------
 const ROLE_LABEL_ID = { admin: 'Admin', cs: 'Customer Service', packing: 'Tim Packing', inventory: 'Staff Inventory' };
 const PERM_LABELS = {
-  view_stock: 'Lihat Stok Inventory',
-  adjust_stock: 'Tambah / Kurangi Stok',
-  manage_products: 'Kelola Produk (tambah/edit/hapus)',
-  manage_users: 'Kelola Sub-Akun',
+  view_stock: 'Lihat stok',
+  adjust_stock: 'Tambah dan kurangi stok',
+  manage_products: 'Tambah, edit, dan hapus produk',
+  manage_users: 'Kelola akun',
 };
 let usersCache = [];
 
@@ -1762,10 +1784,10 @@ async function loadUsers() {
         <td>${u.full_name}</td>
         <td>${ROLE_LABEL_ID[u.role] || u.role}</td>
         <td>${u.active ? '<span class="badge badge-ok">Aktif</span>' : '<span class="badge badge-muted">Nonaktif</span>'}</td>
-        <td style="display:flex; gap:6px; flex-wrap:wrap;">
-          ${u.role !== 'admin' ? `<button class="btn-outline" style="width:auto; margin:0; padding:6px 10px; font-size:12px;" onclick="openPermModal(${u.id})">Atur Akses</button>` : ''}
-          <button class="btn-outline" style="width:auto; margin:0; padding:6px 10px; font-size:12px;" onclick="toggleActive(${u.id}, ${u.active ? 0 : 1})">${u.active ? 'Nonaktifkan' : 'Aktifkan'}</button>
-        </td>
+        <td><div class="row-actions">
+          ${u.role !== 'admin' ? `<button class="btn-outline btn-sm" onclick="openPermModal(${u.id})">Atur Akses</button>` : ''}
+          <button class="btn-outline btn-sm" onclick="toggleActive(${u.id}, ${u.active ? 0 : 1})">${u.active ? 'Nonaktifkan' : 'Aktifkan'}</button>
+        </div></td>
       </tr>
     `).join('');
   } catch (e) { console.error(e); }
@@ -1922,8 +1944,9 @@ function togglePackerDetail(userId, i) {
 }
 
 function renderPerformance(data) {
-  document.getElementById('perfRangeLabel').textContent = data.range.label
-    + (data.range.from !== data.range.to ? ` (${data.range.from} s/d ${data.range.to})` : ` (${data.range.from})`);
+  document.getElementById('perfRangeLabel').textContent = data.range.from !== data.range.to
+    ? `${formatWIBDateLabel(data.range.from)} – ${formatWIBDateLabel(data.range.to)}`
+    : formatWIBDateLabel(data.range.from);
 
   document.getElementById('perfTotal').textContent = data.total_packing;
   document.getElementById('perfActivePackers').textContent = data.active_packers;
@@ -2037,7 +2060,7 @@ async function loadAffiliateSummary() {
 }
 
 function renderAffiliateSummary(data) {
-  document.getElementById('affiliateRangeLabel').textContent = data.range.label;
+  document.getElementById('affiliateRangeLabel').textContent = prettyRangeLabel(data.range.label);
   document.getElementById('affTotalOrders').textContent = data.total_orders;
   document.getElementById('affTotalOngkir').textContent = formatRupiah(data.total_ongkir);
   document.getElementById('affActiveCount').textContent = data.affiliates.length;
@@ -2196,12 +2219,12 @@ async function loadKonfigurasi() {
     konfigPrices = d.prices || [];
     document.getElementById('konfigPotongan').value = d.potongan;
     document.getElementById('konfigNotReady').textContent = d.ready === false
-      ? 'Konfigurasi belum aktif. Jalankan migration-estimasi-config.sql di Supabase SQL Editor. Sampai saat itu, estimasi memakai potongan 26% dan harga bawaan sistem.'
+      ? 'Konfigurasi belum aktif. Jalankan migration-estimasi-config.sql di Supabase SQL Editor. Sebelum itu, estimasi pakai potongan 26% dan harga bawaan sistem.'
       : '';
     renderKonfigPrices();
     const ex = d.defaults && d.defaults.exact ? Object.entries(d.defaults.exact).map(([k, v]) => `${estEsc(k)} ${estRupiah(v)}`).join(', ') : '';
     const bs = d.defaults && d.defaults.by_size ? ['S', 'M', 'L', 'XL'].filter((k) => d.defaults.by_size[k] != null).map((k) => `${k} ${estRupiah(d.defaults.by_size[k])}`).join(', ') : '';
-    document.getElementById('konfigDefaults').innerHTML = `<b>Harga bawaan sistem</b> (dipakai jika harga SKU belum diatur di atas): semua SKU paket <b>PKT{n}-KODE</b> (PKT12, PKT20, PKT50, PKT100, dan seterusnya) otomatis dipecah menjadi <b>KODE × n pcs</b> dan dihargai dari price list satuan × jumlah pcs. Harga ini <b>hanya acuan</b>. Harga yang disimpan di atas (per SKU paket maupun per SKU satuan) selalu diutamakan. Cadangan jika motifnya belum ada di price list: paket 50 per ukuran (${bs}).${ex ? ' Harga khusus bawaan: ' + ex + '.' : ''}`;
+    document.getElementById('konfigDefaults').innerHTML = `Dipakai kalau harga SKU belum diatur di tabel di atas. SKU paket <b>PKT{n}-KODE</b> (PKT12, PKT20, PKT50, PKT100, dst.) otomatis dipecah jadi <b>KODE × n pcs</b>, lalu dihargai dari price list satuan × jumlah pcs. Harga bawaan ini hanya acuan: harga yang disimpan di atas selalu diutamakan. Kalau motifnya belum ada di price list, dipakai harga paket 50 per ukuran${bs ? ` (${bs})` : ''}.${ex ? ' Harga khusus bawaan: ' + ex + '.' : ''}`;
   } catch (e) {
     body.innerHTML = `<tr><td colspan="4" class="empty-state">${estEsc(e.message)}</td></tr>`;
   }
@@ -2218,8 +2241,8 @@ function renderKonfigPrices() {
     <td style="text-align:right;">${estRupiah(r.price)}</td>
     <td>${estEsc(r.note || '')}</td>
     <td style="text-align:center; white-space:nowrap;">
-      <button type="button" class="btn-outline" style="width:auto; margin:0 4px 0 0;" data-sku="${estEsc(r.sku)}" onclick="editKonfigPrice(this.dataset.sku)">Ubah</button>
-      <button type="button" class="btn-outline" style="width:auto; margin:0;" data-sku="${estEsc(r.sku)}" onclick="deleteKonfigPrice(this.dataset.sku)">Hapus</button>
+      <div class="row-actions"><button type="button" class="btn-outline btn-sm" data-sku="${estEsc(r.sku)}" onclick="editKonfigPrice(this.dataset.sku)">Ubah</button>
+      <button type="button" class="btn-outline btn-sm" data-sku="${estEsc(r.sku)}" onclick="deleteKonfigPrice(this.dataset.sku)">Hapus</button></div>
     </td>
   </tr>`).join('');
 }
@@ -2269,7 +2292,7 @@ function editKonfigPrice(sku) {
 }
 
 async function deleteKonfigPrice(sku) {
-  if (!confirm('Hapus harga ' + sku + '? Setelah dihapus, harga bawaan sistem akan dipakai (jika ada).')) return;
+  if (!confirm('Hapus harga ' + sku + '? Setelah dihapus, harga bawaan sistem akan dipakai (kalau ada).')) return;
   const msg = document.getElementById('konfigPriceMsg');
   try {
     await api('/estimasi/config/prices/' + encodeURIComponent(sku), { method: 'DELETE' });
@@ -2323,7 +2346,7 @@ async function loadEstimasi() {
 }
 
 function renderEstimasiSummary(data) {
-  document.getElementById('estimasiRangeLabel').textContent = data.range.label;
+  document.getElementById('estimasiRangeLabel').textContent = prettyRangeLabel(data.range.label);
   document.getElementById('estTotal').textContent = estRupiah(data.total_estimasi);
   document.getElementById('estOrders').textContent = estNum(data.total_orders);
   document.getElementById('estQty').textContent = estNum(data.total_qty);
@@ -2335,11 +2358,11 @@ function renderEstimasiSummary(data) {
   document.getElementById('estPotonganInfo').textContent = estNum(data.potongan) + '%';
 
   if (data.sku_tanpa_harga && data.sku_tanpa_harga.length) {
-    document.getElementById('estWarning').innerHTML = `<div class="card" style="border-color:var(--warn);">
-      <b>${estNum(data.orders_tanpa_harga)} pesanan</b> punya SKU yang harganya belum diatur, jadi dihitung Rp0:
-      <span class="hint">${data.sku_tanpa_harga.slice(0, 15).map(estEsc).join(', ')}${data.sku_tanpa_harga.length > 15 ? ', ...' : ''}</span>
-      <div class="hint">Tambahkan harganya di menu <a href="/dashboard.html?tab=konfigurasi">Harga &amp; Potongan</a>.</div>
-    </div>`;
+    document.getElementById('estWarning').innerHTML = `<div class="notice"><span>
+      <b>${estNum(data.orders_tanpa_harga)} pesanan dihitung Rp0</b> karena harga SKU-nya belum diatur:
+      ${data.sku_tanpa_harga.slice(0, 15).map(estEsc).join(', ')}${data.sku_tanpa_harga.length > 15 ? ', ...' : ''}.
+      <a href="/dashboard.html?tab=konfigurasi">Atur harga</a>
+    </span></div>`;
   }
 
   const row = (cells, attrs) => `<tr ${attrs || ''}>${cells.map((c, i) => `<td style="${i > 0 ? 'text-align:right;' : ''}">${c}</td>`).join('')}</tr>`;
@@ -2390,7 +2413,7 @@ async function loadEstimasiOrders() {
   document.getElementById('estDetailTitle').textContent = estimasiDay ? `Detail Pesanan: ${formatWIBDateLabel(estimasiDay)}` : 'Detail Pesanan';
   if (estimasiDay) {
     filterEl.style.display = 'block';
-    filterEl.innerHTML = `<button type="button" class="btn-outline" style="width:auto; padding:6px 12px; margin:0;" onclick="clearEstimasiDay()">&times; Tampilkan semua hari di periode</button>`;
+    filterEl.innerHTML = `<button type="button" class="btn-outline btn-sm" onclick="clearEstimasiDay()">Tampilkan semua hari</button>`;
   } else {
     filterEl.style.display = 'none';
   }
@@ -2458,7 +2481,7 @@ async function exportEstimasiExcel() {
   const msg = document.getElementById('estExportMsg');
   const sort = document.getElementById('estExportSort').value;
   const { from, to } = estimasiExportRange;
-  if (!from || !to) { msg.textContent = 'Pilih tanggal awal dan tanggal akhir terlebih dahulu.'; return; }
+  if (!from || !to) { msg.textContent = 'Pilih tanggal awal dan tanggal akhir dulu.'; return; }
   if (new Date(to) < new Date(from)) { msg.textContent = 'Tanggal akhir harus setelah atau sama dengan tanggal awal'; return; }
   const rangeDays = Math.round((new Date(to) - new Date(from)) / 86400000) + 1;
   if (rangeDays > EXPORT_MAX_RANGE_DAYS) { msg.textContent = `Rentang tanggal maksimal ${EXPORT_MAX_RANGE_DAYS} hari (1 bulan). Sekarang: ${rangeDays} hari.`; return; }
@@ -2475,7 +2498,7 @@ async function exportEstimasiExcel() {
       return;
     }
     if (!res.ok) {
-      let errMsg = 'Gagal mengekspor data. Coba lagi.';
+      let errMsg = 'Export gagal. Coba lagi.';
       try { const err = await res.json(); errMsg = err.error || errMsg; } catch (e) {}
       throw new Error(errMsg);
     }
@@ -2490,7 +2513,7 @@ async function exportEstimasiExcel() {
     a.click();
     a.remove();
     window.URL.revokeObjectURL(url);
-    msg.textContent = 'File berhasil diunduh';
+    msg.textContent = 'File sudah di-download';
   } catch (e) {
     msg.textContent = e.message;
   } finally {
@@ -2666,18 +2689,17 @@ function renderCalPopup(target) {
   const overLimit = maxDays && rangeDays > maxDays;
 
   let selectionText = 'Pilih tanggal mulai';
-  if (st.rangeStart && !st.rangeEnd) selectionText = `${st.rangeStart} (pilih tanggal akhir)`;
-  else if (st.rangeStart && st.rangeEnd) selectionText = `${st.rangeStart} s/d ${st.rangeEnd} (${rangeDays} hari)`;
+  if (st.rangeStart && !st.rangeEnd) selectionText = `${formatShortDate(st.rangeStart)}, pilih tanggal akhir`;
+  else if (st.rangeStart && st.rangeEnd) selectionText = `${formatDateRange(st.rangeStart, st.rangeEnd)} (${rangeDays} hari)`;
 
   popup.innerHTML = `
     <div class="cal-header">
-      <button class="cal-nav-btn" onclick="calNavMonth('${target}', -1)">&laquo;</button>
+      <button class="cal-nav-btn" onclick="calNavMonth('${target}', -1)" aria-label="Bulan sebelumnya">&lsaquo;</button>
       <div class="cal-title">${calMonthLabel(st.viewDate)}</div>
-      <button class="cal-nav-btn" onclick="calNavMonth('${target}', 1)">&raquo;</button>
+      <button class="cal-nav-btn" onclick="calNavMonth('${target}', 1)" aria-label="Bulan berikutnya">&rsaquo;</button>
     </div>
     <div class="cal-grid">
-      <div class="cal-dow">S</div><div class="cal-dow">M</div><div class="cal-dow">T</div>
-      <div class="cal-dow">W</div><div class="cal-dow">T</div><div class="cal-dow">F</div><div class="cal-dow">S</div>
+      ${['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'].map((d) => `<div class="cal-dow">${d}</div>`).join('')}
       ${cells}
     </div>
     ${overLimit ? `<div class="cal-warn">Rentang maksimal ${maxDays} hari. Saat ini ${rangeDays} hari. Pilih ulang rentangnya.</div>` : ''}

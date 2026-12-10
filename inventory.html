@@ -7,10 +7,10 @@
 <meta name="theme-color" content="#ffffff">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <script>(function(){try{var t=localStorage.getItem("flowmua_theme_v2");if(!t)t="light";if(t==="dark")document.documentElement.setAttribute("data-theme","dark")}catch(e){}})()</script>
-<link rel="stylesheet" href="css/style.css?v=2ee34d02">
+<link rel="stylesheet" href="css/style.css?v=8fececf4">
 <!-- Font dimuat NON-blocking (tampilan langsung muncul pakai font sistem, lalu ganti mulus begitu font siap) -->
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'">
-<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"></noscript>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"></noscript>
 <script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/*.html*"},"eagerness":"moderate"}]}</script>
 </head>
 <body>
@@ -18,13 +18,22 @@
 <div id="appShell"></div>
 <script>(function(){var errs=[];addEventListener('error',function(e){var t=e.target;errs.push(t&&t.src?'Gagal memuat '+t.src.split('?')[0].replace(location.origin,''):(e.message||'error'));},true);addEventListener('unhandledrejection',function(e){errs.push(String(e.reason&&e.reason.message||e.reason));});setTimeout(function(){var s=document.getElementById('appShell');if(!s||s.firstElementChild)return;var b=document.createElement('div');b.style.cssText='position:fixed;inset:0;z-index:9999;background:#fff;display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,sans-serif';b.innerHTML='<div style="max-width:420px;text-align:center"><h2 style="margin:0 0 8px">Halaman gagal dimuat</h2><p style="color:#555;margin:0 0 14px">Coba muat ulang. Kalau tetap kosong, reset sesi lalu login lagi.</p><pre id="wdErr" style="text-align:left;background:#f4f4f6;padding:10px;border-radius:8px;font-size:12px;white-space:pre-wrap;max-height:120px;overflow:auto"></pre><button id="wdReload" style="padding:10px 16px;margin:4px;border:0;border-radius:8px;background:#1b2ab4;color:#fff;cursor:pointer">Muat ulang</button><button id="wdReset" style="padding:10px 16px;margin:4px;border:1px solid #ccc;border-radius:8px;background:#fff;cursor:pointer">Reset sesi &amp; login ulang</button></div>';document.body.appendChild(b);document.getElementById('wdErr').textContent=errs.length?errs.slice(0,5).join('\n'):'(tidak ada error tercatat)';document.getElementById('wdReload').onclick=function(){location.reload();};document.getElementById('wdReset').onclick=function(){try{localStorage.clear();}catch(e){}try{sessionStorage.clear();}catch(e){}location.href='/login.html';};},4000);})();</script>
 
-<script src="js/api.js?v=87807133"></script>
-<script src="js/ui.js?v=31fbae2c"></script>
+<script src="js/api.js?v=f3d14b38"></script>
+<script src="js/ui.js?v=416c7ca1"></script>
 <script>renderAppShell('inventory');</script>
 
 <div class="container-wide">
-  <h1 class="page-title">Inventory</h1>
-  <p class="page-subtitle">Stok produk terkini. Stok berkurang otomatis saat pesanan dipacking.</p>
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">Inventory</h1>
+      <p class="page-subtitle">Stok produk terkini. Stok berkurang otomatis saat pesanan dipacking.</p>
+    </div>
+    <div class="page-actions">
+      <button class="btn-outline" onclick="openRakManageModal()">Kelola Rak</button>
+      <button class="btn-outline" id="btnImportStock" onclick="openImportModal()" style="display:none;">Upload Stok</button>
+      <button class="btn" id="btnAddProduct" onclick="openProductForm()" style="display:none;">Tambah Produk</button>
+    </div>
+  </div>
 
   <div class="inv-summary-row">
     <div class="stat-card">
@@ -32,11 +41,11 @@
       <div class="stat-label">Total Produk</div>
     </div>
     <div class="stat-card">
-      <div class="stat-value" id="sumTotalUnit" style="color:var(--primary);">-</div>
+      <div class="stat-value" id="sumTotalUnit">-</div>
       <div class="stat-label">Total Unit Stok</div>
     </div>
-    <div class="stat-card">
-      <div class="stat-value" id="sumLowStock" style="color:var(--danger);">-</div>
+    <div class="stat-card stat-danger">
+      <div class="stat-value" id="sumLowStock">-</div>
       <div class="stat-label">Stok Menipis</div>
     </div>
   </div>
@@ -58,21 +67,17 @@
 
   <div class="card">
     <div class="inv-toolbar">
-      <input type="text" id="invSearch" placeholder="Cari nama / SKU..." oninput="onSearchInput()">
+      <input type="text" id="invSearch" class="search-input" placeholder="Cari nama atau SKU..." oninput="onSearchInput()">
       <select id="invCategoryFilter" onchange="loadProducts()">
         <option value="">Semua Kategori</option>
       </select>
-      <label style="display:flex; align-items:center; gap:6px; font-size:13px; color:var(--muted); cursor:pointer; margin:0;">
-        <input type="checkbox" id="invLowStockOnly" style="width:auto; margin:0;" onchange="loadProducts()"> Stok menipis saja
-      </label>
-      <span style="flex:1;"></span>
       <select id="invRakFilter" onchange="loadProducts()">
         <option value="">Semua Rak</option>
       </select>
-      <span class="hint live-dot" id="invLiveIndicator">Live</span>
-      <button class="btn-outline" style="width:auto; margin:0;" onclick="openRakManageModal()">Kelola Rak</button>
-      <button class="btn-outline" id="btnImportStock" onclick="openImportModal()" style="width:auto; margin:0; display:none;">⬆ Upload Stok (Excel)</button>
-      <button class="btn" id="btnAddProduct" onclick="openProductForm()" style="width:auto; display:none;">+ Tambah Produk</button>
+      <label class="inv-check">
+        <input type="checkbox" id="invLowStockOnly" onchange="loadProducts()"> Stok menipis saja
+      </label>
+      <span class="inv-live" id="invLiveIndicator" title="Data diperbarui otomatis">Live</span>
     </div>
 
     <div id="invGrid" class="inv-grid"><div class="empty-state">Memuat produk...</div></div>
@@ -85,37 +90,37 @@
     <div class="modal-header">
       <div>
         <div class="modal-title" id="pfTitle">Tambah Produk</div>
-        <div class="modal-subtitle">Isi detail produk, lalu simpan</div>
+        <div class="modal-subtitle">SKU dan nama produk wajib diisi.</div>
       </div>
       <button class="modal-close" onclick="closeProductForm()">&times;</button>
     </div>
     <div style="margin-top:12px; max-height:70vh; overflow-y:auto; padding-right:2px;">
       <div class="inv-image-picker" id="pfImagePicker" onclick="document.getElementById('pfImageInput').click()">
-        <span id="pfImagePlaceholder">Klik untuk memilih gambar produk</span>
+        <span id="pfImagePlaceholder">Klik untuk pilih gambar produk</span>
       </div>
       <input type="file" id="pfImageInput" accept="image/*" style="display:none;" onchange="onProductImageChosen(event)">
 
-      <label>SKU *</label>
+      <label for="pfSku">SKU</label>
       <input id="pfSku" type="text" placeholder="Contoh: SP30S">
-      <label>Nama Produk *</label>
+      <label for="pfName">Nama produk</label>
       <input id="pfName" type="text" placeholder="Nama produk">
-      <div class="field-row" style="display:flex; gap:10px;">
-        <div style="flex:1;">
-          <label>Kategori</label>
-          <input id="pfCategory" type="text" placeholder="Opsional">
+      <div class="field-row">
+        <div>
+          <label for="pfCategory">Kategori <span class="hint">Opsional</span></label>
+          <input id="pfCategory" type="text">
         </div>
-        <div style="flex:1;">
-          <label>Satuan</label>
+        <div>
+          <label for="pfUnit">Satuan</label>
           <input id="pfUnit" type="text" placeholder="pcs" value="pcs">
         </div>
       </div>
-      <div class="field-row" style="display:flex; gap:10px;">
-        <div style="flex:1;" id="pfStockWrap">
-          <label>Stok Awal</label>
+      <div class="field-row">
+        <div id="pfStockWrap">
+          <label for="pfStock">Stok awal</label>
           <input id="pfStock" type="number" min="0" placeholder="0" value="0">
         </div>
-        <div style="flex:1;">
-          <label>Batas Stok Menipis</label>
+        <div>
+          <label for="pfMinStock">Batas stok menipis</label>
           <input id="pfMinStock" type="number" min="0" placeholder="0" value="0">
         </div>
       </div>
@@ -141,11 +146,11 @@
     <div style="margin-top:12px;">
       <label id="adjQtyLabel">Jumlah</label>
       <input id="adjQty" type="number" min="1" placeholder="Contoh: 10">
-      <label id="adjRakLabel">Lokasi Rak (opsional)</label>
+      <label id="adjRakLabel">Lokasi rak <span class="hint">Opsional</span></label>
       <select id="adjRakSelect">
         <option value="">Tidak ditentukan</option>
       </select>
-      <label>Catatan (opsional)</label>
+      <label for="adjNote">Catatan <span class="hint">Opsional</span></label>
       <input id="adjNote" type="text" placeholder="Contoh: restock dari supplier">
       <div class="error-msg" id="adjErrorMsg" style="display:none;"></div>
     </div>
@@ -162,12 +167,12 @@
     <div class="modal-header">
       <div>
         <div class="modal-title" id="rakModalTitle">Lokasi Rak</div>
-        <div class="modal-subtitle">Breakdown penyimpanan produk ini per rak</div>
+        <div class="modal-subtitle">Jumlah stok produk ini di tiap rak</div>
       </div>
       <button class="modal-close" onclick="closeRakModal()">&times;</button>
     </div>
     <div style="margin-top:10px;" id="rakBreakdownList"></div>
-    <div class="card-title" style="margin-top:16px;">Pindah Stok Antar Rak</div>
+    <div class="form-section-title" style="margin-top:20px;">Pindah stok antar rak</div>
     <label>Dari</label>
     <select id="rakMoveFrom"><option value="">Belum ditempatkan</option></select>
     <label>Ke</label>
@@ -175,7 +180,7 @@
     <label>Jumlah</label>
     <input id="rakMoveQty" type="number" min="1" placeholder="Jumlah yang dipindah">
     <div class="error-msg" id="rakMoveError" style="display:none;"></div>
-    <button class="btn" style="margin-top:8px;" onclick="submitRakMove()">Pindahkan</button>
+    <button class="btn" onclick="submitRakMove()">Pindahkan</button>
   </div>
 </div>
 
@@ -185,19 +190,19 @@
     <div class="modal-header">
       <div>
         <div class="modal-title">Kelola Rak</div>
-        <div class="modal-subtitle">Daftar kode rak/lokasi gudang</div>
+        <div class="modal-subtitle">Kode rak atau lokasi penyimpanan di gudang</div>
       </div>
       <button class="modal-close" onclick="closeRakManageModal()">&times;</button>
     </div>
     <div style="margin-top:10px;">
-      <label>Kode Rak Baru</label>
+      <label for="rakNewKode">Kode rak baru</label>
       <input id="rakNewKode" type="text" placeholder="Contoh: Rak A1, T01">
-      <label>Keterangan (opsional)</label>
+      <label for="rakNewKeterangan">Keterangan <span class="hint">Opsional</span></label>
       <input id="rakNewKeterangan" type="text" placeholder="Contoh: dekat pintu masuk">
       <div class="error-msg" id="rakManageError" style="display:none;"></div>
-      <button class="btn" onclick="submitNewRak()">+ Tambah Rak</button>
+      <button class="btn" onclick="submitNewRak()">Tambah Rak</button>
     </div>
-    <div class="card-title" style="margin-top:16px;">Daftar Rak</div>
+    <div class="form-section-title" style="margin-top:20px;">Daftar rak</div>
     <div id="rakManageList" style="max-height:240px; overflow-y:auto;"></div>
   </div>
 </div>
@@ -224,8 +229,8 @@
   <div class="modal-box" style="max-width:640px;">
     <div class="modal-header">
       <div>
-        <div class="modal-title">Upload Stok Massal</div>
-        <div class="modal-subtitle">File Excel dengan kolom <b>SKU Barang</b> dan <b>Total Stok</b></div>
+        <div class="modal-title">Upload Stok</div>
+        <div class="modal-subtitle">File Excel dengan kolom "SKU Barang" dan "Total Stok"</div>
       </div>
       <button class="modal-close" onclick="closeImportModal()">&times;</button>
     </div>
@@ -233,23 +238,23 @@
       <input id="impFile" type="file" accept=".xls,.xlsx,.csv" onchange="onImportInputChanged()">
       <label>Cara update</label>
       <select id="impMode" onchange="onImportInputChanged()">
-        <option value="set">Timpa stok = angka di file (untuk export "Total Stok")</option>
-        <option value="add">Tambahkan angka di file ke stok sekarang (untuk barang masuk)</option>
+        <option value="set">Ganti stok dengan angka di file</option>
+        <option value="add">Tambahkan angka di file ke stok sekarang</option>
       </select>
-      <label id="impCreateWrap" style="display:none; align-items:center; gap:6px; font-size:13px; cursor:pointer;">
-        <input type="checkbox" id="impCreate" style="width:auto; margin:0;" onchange="onImportInputChanged()"> Buat produk baru untuk SKU yang belum terdaftar (nama = SKU)
+      <label id="impCreateWrap" class="check-row-label" style="display:none; font-weight:400;">
+        <input type="checkbox" id="impCreate" onchange="onImportInputChanged()"> Buat produk baru untuk SKU yang belum terdaftar. Nama produknya disamakan dengan SKU.
       </label>
       <div class="error-msg" id="impError" style="display:none;"></div>
       <div id="impResult" style="margin-top:12px;"></div>
     </div>
     <div class="modal-actions">
       <button class="btn-outline" onclick="closeImportModal()">Tutup</button>
-      <button class="btn-outline" id="impPreviewBtn" onclick="previewImport()">1. Periksa File</button>
+      <button class="btn-outline" id="impPreviewBtn" onclick="previewImport()">1. Cek File</button>
       <button class="btn" id="impApplyBtn" onclick="applyImport()" disabled>2. Terapkan</button>
     </div>
   </div>
 </div>
 
-<script src="js/inventory.js?v=92bfd645"></script>
+<script src="js/inventory.js?v=57c2dd33"></script>
 </body>
 </html>

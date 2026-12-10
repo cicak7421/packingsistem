@@ -70,7 +70,7 @@ function buildChecks(order, items, late, dupes) {
   else add('warn', 'Nama penerima atau alamat masih kosong');
 
   if (!items.length) {
-    add('error', 'SKU pesanan kosong. Isi SKU agar stok bisa dipotong.');
+    add('error', 'SKU pesanan kosong. Isi SKU supaya stok bisa dipotong.');
   } else {
     const unregistered = items.filter((i) => !i.registered);
     const inactive = items.filter((i) => i.registered && i.active === false);
@@ -96,9 +96,9 @@ function buildChecks(order, items, late, dupes) {
   }
 
   if (order.status_packing !== 'sudah_packing' && order.status_resi === 'belum_dikirim') {
-    add('warn', 'Belum di-packing');
+    add('warn', 'Belum dipacking');
   } else if (order.status_packing === 'sudah_packing' && order.status_resi === 'belum_dikirim') {
-    add('warn', 'Sudah di-packing, tapi belum ditandai dikirim');
+    add('warn', 'Sudah dipacking, tapi belum ditandai dikirim');
   }
   return checks;
 }
@@ -231,7 +231,7 @@ router.post('/:id/validate', async (req, res) => {
   const [before] = await buildDetails([order], req.user.role);
   if (!before.can_validate && !force) {
     return res.status(409).json({
-      error: 'Pesanan tidak bisa divalidasi. Selesaikan masalah yang ditandai terlebih dahulu.',
+      error: 'Pesanan tidak bisa divalidasi. Selesaikan masalah yang ditandai dulu.',
       order: before,
       can_force: req.user.role === 'admin',
     });

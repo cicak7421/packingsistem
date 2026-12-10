@@ -66,7 +66,7 @@ router.get('/me', requireAuth, async (req, res) => {
     .eq('id', req.user.id)
     .maybeSingle();
   if (error || !user || !user.active) {
-    return res.status(401).json({ error: 'Sesi tidak valid, silakan login ulang' });
+    return res.status(401).json({ error: 'Sesi sudah habis. Login lagi.' });
   }
   const fresh = {
     id: user.id,

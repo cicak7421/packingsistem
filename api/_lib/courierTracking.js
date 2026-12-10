@@ -321,7 +321,7 @@ async function spxGetJson(url, opts) {
     res = await fetch(url, { headers, signal: ctrl && ctrl.signal });
   } catch (e) {
     const err = new Error('Gagal menghubungi SPX: ' + (e && e.name === 'AbortError' ? 'timeout' : e.message));
-    err.userMessage = 'Gagal menghubungi SPX. Periksa koneksi lalu coba lagi.';
+    err.userMessage = 'Gagal menghubungi SPX. Cek koneksi lalu coba lagi.';
     throw err;
   } finally {
     if (timer) clearTimeout(timer);
@@ -383,7 +383,7 @@ async function trackSpxLegacy(noResi, opts = {}) {
     res = await fetch(`${SPX_TRACKING_URL}?sls_tracking_number=${encodeURIComponent(noResi)}`, { headers, signal: ctrl && ctrl.signal });
   } catch (e) {
     const err = new Error('Gagal menghubungi SPX: ' + (e && e.name === 'AbortError' ? 'timeout' : e.message));
-    err.userMessage = 'Gagal menghubungi SPX. Periksa koneksi lalu coba lagi.';
+    err.userMessage = 'Gagal menghubungi SPX. Cek koneksi lalu coba lagi.';
     throw err;
   } finally {
     if (timer) clearTimeout(timer);
@@ -404,7 +404,7 @@ async function trackSpxLegacy(noResi, opts = {}) {
   }
   const parsed = parseSpxResponse(json);
   if (!parsed) {
-    const err = new Error('SPX: resi ditemukan, tetapi belum ada riwayat perjalanan (atau format respons berubah)');
+    const err = new Error('SPX: resi ditemukan, tapi belum ada riwayat perjalanan (atau format respons berubah)');
     err.userMessage = 'Belum ada riwayat perjalanan untuk resi SPX ini.';
     throw err;
   }
@@ -492,7 +492,7 @@ async function trackBinderByte(noResi, courierCode, timeoutMs) {
   } catch (e) {
     // Ini murni gagal connect (DNS/network/timeout) -- belum sempat dapet response sama sekali.
     const err = new Error('Gagal menghubungi layanan cek resi: ' + e.message);
-    err.userMessage = 'Gagal menghubungi layanan cek resi. Periksa koneksi lalu coba lagi.';
+    err.userMessage = 'Gagal menghubungi layanan cek resi. Cek koneksi lalu coba lagi.';
     throw err;
   }
 
@@ -510,7 +510,7 @@ async function trackBinderByte(noResi, courierCode, timeoutMs) {
     const err = new Error(
       `Respons bukan JSON (HTTP ${res.status} ${res.statusText}, content-type: ${res.headers.get('content-type') || '-'}). Body: ${snippet}`
     );
-    err.userMessage = `Gagal membaca respons layanan cek resi (HTTP ${res.status}). Layanan mungkin sedang sibuk atau dalam pemeliharaan. Coba lagi nanti.`;
+    err.userMessage = `Gagal membaca respons layanan cek resi (HTTP ${res.status}). Layanannya mungkin lagi sibuk atau maintenance. Coba lagi nanti.`;
     throw err;
   }
 

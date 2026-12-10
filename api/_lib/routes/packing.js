@@ -28,7 +28,7 @@ router.post('/scan', requireAuth, requireRole('packing', 'admin'), async (req, r
     // biar riwayat cuma isinya scan yang beneran valid.
     return res.status(404).json({
       status: 'tidak_ditemukan',
-      message: 'No. Resi atau No. Pesanan tidak ditemukan di sistem. Periksa apakah pesanan sudah diimport, atau kemungkinan salah ambil paket.',
+      message: 'No. Resi atau No. Pesanan ini tidak ada di sistem. Mungkin belum diimport, atau salah ambil paket.',
     });
   }
 
@@ -47,7 +47,7 @@ router.post('/scan', requireAuth, requireRole('packing', 'admin'), async (req, r
     }
     return res.status(409).json({
       status: 'sudah_pernah_packing',
-      message: `Paket ini sudah di-packing sebelumnya oleh ${packedByName}. Periksa kembali, kemungkinan salah ambil paket.`,
+      message: `Paket ini sudah dipacking sebelumnya oleh ${packedByName}. Cek lagi, kemungkinan salah ambil paket.`,
       order: { ...order, packed_by_name: packedByName },
     });
   }
@@ -57,7 +57,7 @@ router.post('/scan', requireAuth, requireRole('packing', 'admin'), async (req, r
 
   // Kurir instant (GrabExpress/GoSend/Gojek/SPX Instant & Sameday) gak lewat hub BinderByte,
   // jadi statusnya gak akan pernah ke-update otomatis lewat cek resi. Buat kurir-kurir ini,
-  // begitu di-packing langsung dianggap sudah dikirim juga (driver jemput langsung di tempat) --
+  // begitu dipacking langsung dianggap sudah dikirim juga (driver jemput langsung di tempat) --
   // gak perlu nunggu konfirmasi resi. Cuma diterapin kalau status_resi belum "diterima" (jaga-jaga
   // biar gak mundurin status kalau entah gimana udah "diterima" duluan).
   const bypassKeSudahDikirim = isInstantCourier(order.opsi_pengiriman) && order.status_resi !== 'diterima';
@@ -246,7 +246,7 @@ router.get('/performance', requireAuth, requireRole('admin', 'cs'), async (req, 
     }))
     .sort((a, b) => b.total - a.total);
 
-  // "Belum Packing" = antrean pesanan yang SAAT INI belum di-packing (bukan per periode),
+  // "Belum Packing" = antrean pesanan yang SAAT INI belum dipacking (bukan per periode),
   // definisinya sama persis dengan kartu "Belum Packing" di Dashboard (orders.js /summary).
   const { count: belumCount, error: belumError } = await supabase
     .from('orders')

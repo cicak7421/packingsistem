@@ -185,7 +185,7 @@ router.delete('/:id', ...staff, async (req, res) => {
   if (!Number.isInteger(id)) return res.status(400).json({ error: 'ID tugas tidak valid' });
   const { data: cur } = await supabase.from('cs_todos').select('created_by').eq('id', id).maybeSingle();
   if (!cur) return res.status(404).json({ error: 'Tugas tidak ditemukan' });
-  if (req.user.role !== 'admin' && cur.created_by !== req.user.id) return res.status(403).json({ error: 'Tugas tidak bisa dihapus. Hanya admin atau pembuat tugas yang berhak menghapus.' });
+  if (req.user.role !== 'admin' && cur.created_by !== req.user.id) return res.status(403).json({ error: 'Hanya admin atau pembuat tugas yang bisa menghapus.' });
   const { error } = await supabase.from('cs_todos').delete().eq('id', id);
   if (error) return res.status(500).json({ error: 'Gagal menghapus tugas: ' + error.message });
   res.json({ ok: true });

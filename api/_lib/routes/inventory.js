@@ -103,7 +103,7 @@ router.get('/products', requireAuth, requireRole(...VIEW_ROLES), requirePermissi
 // pernah dipotong, dan apakah fungsi SQL potong stok sudah terpasang di database.
 router.get('/check-deduct', requireAuth, requireRole('admin', 'inventory'), async (req, res) => {
   const q = cleanResi(req.query.q).replace(/,/g, '');
-  if (!q) return res.status(400).json({ error: 'No. Pesanan atau No. Resi wajib diisi' });
+  if (!q) return res.status(400).json({ error: 'Isi No. Pesanan atau No. Resi' });
 
   const { data: order, error } = await supabase.from('orders').select('*')
     .or(`no_resi.eq.${q},no_pesanan.eq.${q}`).maybeSingle();
@@ -278,7 +278,7 @@ router.post('/products/:id/adjust', requireAuth, requireRole('admin', 'inventory
     const currentRakQty = existingRak?.qty || 0;
     const newRakQty = currentRakQty + changeQty;
     if (newRakQty < 0) {
-      return res.status(400).json({ error: `Stok di rak ini hanya ${currentRakQty}, tidak bisa dikurangi ${Math.abs(changeQty)} dari rak tersebut.` });
+      return res.status(400).json({ error: `Stok di rak ini hanya ${currentRakQty}, tidak bisa dikurangi ${Math.abs(changeQty)}.` });
     }
     rakRow = { id: existingRak?.id, product_id: product.id, rak_id: rakId, qty: newRakQty };
   }
@@ -471,7 +471,7 @@ router.delete('/rak-lokasi/:id', requireAuth, requireRole('admin', 'inventory'),
 
   const { data: inUse } = await supabase.from('product_rak').select('id').eq('rak_id', req.params.id).gt('qty', 0).limit(1);
   if (inUse && inUse.length > 0) {
-    return res.status(409).json({ error: 'Rak tidak bisa dihapus karena masih menyimpan produk. Pindahkan stoknya terlebih dahulu.' });
+    return res.status(409).json({ error: 'Rak tidak bisa dihapus karena masih menyimpan produk. Pindahkan stoknya dulu.' });
   }
   // Bersihin row product_rak yang qty-nya udah 0 buat rak ini SEBELUM hapus rak-nya --
   // kalau gak, DELETE di bawah bakal tetap gagal kena FK constraint (product_rak.rak_id

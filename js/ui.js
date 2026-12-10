@@ -2,8 +2,8 @@
 //  - Pindah tab di dashboard = soft navigation (tanpa reload halaman) + animasi keluar/masuk konten
 //  - Pindah antar halaman: progress bar, fade-out cepat, prefetch saat hover
 //  - Progress bar tipis otomatis tiap ada request API yang agak lama
-//  - Angka statistik berhitung naik, toast pengganti alert(), ripple tombol, spinner tombol,
-//    command palette (Ctrl/Cmd + K) buat loncat ke menu mana pun
+//  - Toast pengganti alert(), spinner tombol, dan command palette (Ctrl/Cmd + K) untuk
+//    loncat ke menu mana pun
 (function () {
   'use strict';
   if (window.__flowmuaUI) return;
@@ -175,59 +175,15 @@
     if (a) prefetch(a);
   }, { passive: true, capture: true }));
 
-  // ============================ Angka berhitung naik ============================
-  const numRe = /^\d{1,3}(?:\.\d{3})+$|^\d+$/;
-  function countUp(el, from, to, dotted) {
-    if (reduce || from === to) return;
-    const dur = Math.min(900, 380 + Math.abs(to - from) * 2);
-    const t0 = performance.now();
-    el.__anim = true;
-    const fmt = (n) => { const r = Math.round(n); return dotted ? r.toLocaleString('id-ID') : String(r); };
-    (function step(now) {
-      const p = Math.min(1, (now - t0) / dur);
-      const eased = 1 - Math.pow(1 - p, 3);
-      el.textContent = fmt(from + (to - from) * eased);
-      if (el.__obs) el.__obs.takeRecords(); // perubahan dari animasi sendiri jangan dianggap data baru
-      if (p < 1) { el.__raf = requestAnimationFrame(step); } else { el.__anim = false; el.classList.remove('bump'); }
-    })(t0);
-    el.classList.add('bump');
-  }
-  function watchStat(el) {
-    if (el.__watched) return;
-    el.__watched = true;
-    el.__last = numRe.test((el.textContent || '').trim()) ? parseInt(el.textContent.replace(/\./g, ''), 10) : 0;
-    el.__obs = new MutationObserver(() => {
-      const txt = (el.textContent || '').trim();
-      if (!numRe.test(txt)) { el.__last = 0; return; }
-      const to = parseInt(txt.replace(/\./g, ''), 10);
-      cancelAnimationFrame(el.__raf);
-      const from = el.__last;
-      el.__last = to;
-      countUp(el, from, to, txt.indexOf('.') > -1);
-    });
-    el.__obs.observe(el, { childList: true, characterData: true, subtree: true });
-  }
+  // ============================ Keadaan "memuat" ============================
   function scanStats(root) {
-    (root || document).querySelectorAll('.stat-value').forEach(watchStat);
     const r = root || document;
     const list = r.querySelectorAll ? Array.from(r.querySelectorAll('.empty-state')) : [];
     if (r.matches && r.matches('.empty-state')) list.push(r);
     list.forEach((el) => el.classList.toggle('empty-loading', /^\s*Memuat/i.test(el.textContent || '')));
   }
 
-  // ============================ Tombol: ripple & spinner ============================
-  document.addEventListener('pointerdown', (e) => {
-    const b = e.target.closest && e.target.closest('button.btn, button.btn-outline, .perf-chip, .courier-chip, .inv-qty-btn');
-    if (!b || b.disabled || reduce) return;
-    const r = b.getBoundingClientRect();
-    const size = Math.max(r.width, r.height) * 1.6;
-    const s = document.createElement('span');
-    s.className = 'ripple';
-    s.style.cssText = `width:${size}px;height:${size}px;left:${e.clientX - r.left - size / 2}px;top:${e.clientY - r.top - size / 2}px`;
-    b.appendChild(s);
-    setTimeout(() => s.remove(), 620);
-  }, { passive: true });
-
+  // ============================ Tombol: spinner ============================
   // Tombol yang lagi "Memproses..." otomatis dapat spinner.
   new MutationObserver((list) => {
     for (const m of list) {
@@ -242,7 +198,7 @@
   function paletteItems() {
     const user = typeof getUser === 'function' ? getUser() : null;
     if (!user || typeof NAV_ITEMS === 'undefined') return [];
-    const list = NAV_ITEMS.filter((i) => i.roles.includes(user.role)).map((i) => ({ label: i.label, href: i.href, icon: i.icon, kind: 'Menu' }));
+    const list = NAV_ITEMS.filter((i) => i.roles.includes(user.role)).map((i) => ({ label: i.label, href: i.href, icon: i.icon, kind: (typeof NAV_GROUP_LABELS !== 'undefined' && NAV_GROUP_LABELS[i.group]) || '' }));
     list.push({ label: 'Ganti tema terang / gelap', run: () => window.toggleTheme(), icon: 'settings', kind: 'Aksi' });
     list.push({ label: 'Ganti password', run: () => window.openChangePasswordModal(), icon: 'settings', kind: 'Aksi' });
     list.push({ label: 'Keluar', run: () => window.confirmLogout(), icon: 'logout', kind: 'Aksi' });
@@ -310,38 +266,58 @@
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); cmdk && cmdk.classList.contains('open') ? closePalette() : openPalette(); }
   });
 
+  // ============================ Input file ============================
+  // Tombol dan teks bawaan browser ("Choose File", "No file chosen") diganti versi Indonesia.
+  // Input aslinya tetap ada di atas kontrol (transparan), jadi klik, drag & drop, dan keyboard tetap jalan.
+  function enhanceFileInput(input) {
+    if (input.dataset.fp || input.hidden || input.style.display === 'none') return;
+    input.dataset.fp = '1';
+    const wrap = document.createElement('span');
+    wrap.className = 'file-pick';
+    const view = document.createElement('span');
+    view.className = 'file-pick-ui';
+    view.setAttribute('aria-hidden', 'true');
+    view.innerHTML = '<span class="file-pick-btn">Pilih File</span><span class="file-pick-name"></span>';
+    input.parentNode.insertBefore(wrap, input);
+    wrap.appendChild(view);
+    wrap.appendChild(input);
+    if (!input.title) input.title = '';
+    const nameEl = view.lastChild;
+    const sync = () => {
+      const n = input.files ? input.files.length : 0;
+      nameEl.textContent = n > 1 ? `${n} file dipilih` : n === 1 ? input.files[0].name : 'Belum ada file dipilih';
+      wrap.classList.toggle('has-file', n > 0);
+    };
+    input.addEventListener('change', sync);
+    // Halaman mengosongkan input lewat `input.value = ''` (tanpa event change), jadi nama file ikut disinkronkan di situ.
+    const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+    Object.defineProperty(input, 'value', {
+      configurable: true,
+      get() { return desc.get.call(this); },
+      set(v) { desc.set.call(this, v); sync(); },
+    });
+    sync();
+  }
+  function enhanceFileInputs(root) {
+    (root || document).querySelectorAll('input[type="file"]').forEach(enhanceFileInput);
+  }
+
   // ============================ Mulai ============================
   function init() {
     scanStats();
-    // Kartu statistik yang muncul belakangan (mis. hasil render ulang) ikut dipantau.
+    enhanceFileInputs();
+    // Kotak "Memuat..." yang muncul belakangan (mis. hasil render ulang) ikut diberi spinner.
     new MutationObserver((list) => {
       for (const m of list) {
         const t = m.target;
         if (t && t.nodeType === 1 && t.classList && t.classList.contains('empty-state')) scanStats(t);
         m.addedNodes.forEach((n) => {
           if (n.nodeType !== 1 || n.tagName === 'TR' || n.tagName === 'TD') return;
-          if (n.matches && n.matches('.stat-value')) watchStat(n); else scanStats(n);
+          scanStats(n);
         });
       }
     }).observe(document.body, { childList: true, subtree: true });
     requestAnimationFrame(() => document.documentElement.classList.add('ui-ready'));
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
-
-  // Spotlight: kartu menyala halus mengikuti posisi kursor (desktop saja).
-  if (!reduce && window.matchMedia && matchMedia('(hover: hover)').matches) {
-    let raf = 0, last = null;
-    document.addEventListener('pointermove', (e) => {
-      last = e;
-      if (raf) return;
-      raf = requestAnimationFrame(() => {
-        raf = 0;
-        const el = last.target && last.target.closest && last.target.closest('.card, .stat-card, .ops-hero');
-        if (!el) return;
-        const r = el.getBoundingClientRect();
-        el.style.setProperty('--mx', (last.clientX - r.left) + 'px');
-        el.style.setProperty('--my', (last.clientY - r.top) + 'px');
-      });
-    }, { passive: true });
-  }
 })();

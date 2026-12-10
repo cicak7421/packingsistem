@@ -28,10 +28,10 @@ function parseStockFile(buffer) {
   try {
     wb = XLSX.read(buffer, { type: 'buffer' });
   } catch (e) {
-    throw new Error('File tidak bisa dibaca. Gunakan file Excel (.xls/.xlsx) atau .csv.');
+    throw new Error('File tidak bisa dibaca. Pakai file Excel (.xls/.xlsx) atau .csv.');
   }
   const sheet = wb.Sheets[wb.SheetNames[0]];
-  if (!sheet) throw new Error('File kosong atau tidak memiliki sheet.');
+  if (!sheet) throw new Error('File kosong atau tidak punya sheet.');
   const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: true });
 
   // Cari baris header di 10 baris pertama
@@ -47,7 +47,7 @@ function parseStockFile(buffer) {
     }
   }
   if (headerIdx === -1) {
-    throw new Error('Kolom tidak ditemukan. File harus memiliki kolom "SKU Barang" dan "Total Stok".');
+    throw new Error('Kolom tidak ditemukan. File harus punya kolom "SKU Barang" dan "Total Stok".');
   }
 
   const entries = new Map(); // key = SKU uppercase -> { sku, qty, name, row }
@@ -153,7 +153,7 @@ async function inChunks(items, size, fn) {
 function singleFile(req, res, next) {
   upload.single('file')(req, res, (err) => {
     if (err) return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'File terlalu besar (maks 8MB)' : 'Upload gagal: ' + err.message });
-    if (!req.file) return res.status(400).json({ error: 'File Excel wajib dipilih' });
+    if (!req.file) return res.status(400).json({ error: 'Pilih file Excel dulu' });
     next();
   });
 }
@@ -188,7 +188,7 @@ router.post('/apply', ...guards, singleFile, async (req, res) => {
     const mode = getMode(req);
     const createNew = req.body.create_new === '1' || req.body.create_new === 'true';
     if (createNew && !(await userHasPermission(req, 'manage_products'))) {
-      return res.status(403).json({ error: 'Akun Anda tidak memiliki izin membuat produk baru. Matikan opsi "buat produk baru".' });
+      return res.status(403).json({ error: 'Akun kamu tidak punya izin membuat produk baru. Matikan opsi "buat produk baru".' });
     }
 
     const parsed = parseStockFile(req.file.buffer);

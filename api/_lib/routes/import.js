@@ -429,20 +429,20 @@ router.post('/', requireAuth, requireRole('admin', 'cs'), upload.single('file'),
   // dicek di server, bukan cuma disembunyiin di tampilan.
   const timpa = req.body && (req.body.timpa === '1' || req.body.timpa === 'true');
   if (timpa && req.user.role !== 'admin') {
-    return res.status(403).json({ error: 'Import timpa data hanya bisa dilakukan oleh admin.' });
+    return res.status(403).json({ error: 'Import timpa data hanya bisa dilakukan admin.' });
   }
 
   let workbook;
   try {
     workbook = XLSX.read(req.file.buffer, { type: 'buffer' });
   } catch (e) {
-    return res.status(400).json({ error: 'File tidak bisa dibaca. Gunakan file .xlsx atau .xlsm hasil "Export Order Package".' });
+    return res.status(400).json({ error: 'File tidak bisa dibaca. Pakai file .xlsx atau .xlsm hasil "Export Order Package".' });
   }
 
   const rows = findOrderRows(workbook);
   if (!rows) {
     return res.status(400).json({
-      error: 'Format file tidak dikenali. Gunakan file hasil "Export Order Package" yang memiliki kolom "No. Pesanan".',
+      error: 'Format file tidak dikenali. Pakai file hasil "Export Order Package" yang punya kolom "No. Pesanan".',
     });
   }
 
@@ -554,10 +554,10 @@ function finalizeAdvanceFulfilmentRow(merged) {
 router.post('/advance-fulfilment', requireAuth, requireRole('admin', 'cs'), async (req, res) => {
   const list = req.body && req.body.orders;
   if (!Array.isArray(list) || list.length === 0) {
-    return res.status(400).json({ error: 'Tidak ada pesanan untuk disimpan. Baca file PDF resi terlebih dahulu.' });
+    return res.status(400).json({ error: 'Tidak ada pesanan untuk disimpan. Baca file PDF resi dulu.' });
   }
   if (list.length > MAX_AF_ORDERS) {
-    return res.status(400).json({ error: `Terlalu banyak pesanan sekaligus (maksimal ${MAX_AF_ORDERS}). Bagi PDF menjadi beberapa bagian.` });
+    return res.status(400).json({ error: `Terlalu banyak pesanan sekaligus (maksimal ${MAX_AF_ORDERS}). Pecah PDF-nya jadi beberapa bagian.` });
   }
 
   const rows = [];
@@ -646,7 +646,7 @@ router.post('/manual', requireAuth, requireRole('admin', 'cs'), async (req, res)
   // ditolak, gak boleh ketiban data baru dari form ini -- lihat isAlreadyProcessed() di atas.
   if (isAlreadyProcessed(existing)) {
     return res.status(409).json({
-      error: `Pesanan ${noPesanan} sudah ${existing.status_packing === 'sudah_packing' ? 'di-packing' : 'dikirim/diterima'}, jadi tidak bisa ditimpa lewat form ini. Untuk mengoreksi, ubah data lewat menu terkait (misalnya "Di-packing Oleh" di Dashboard).`,
+      error: `Pesanan ${noPesanan} sudah ${existing.status_packing === 'sudah_packing' ? 'dipacking' : 'dikirim/diterima'}, jadi tidak bisa ditimpa lewat form ini. Kalau perlu dikoreksi, ubah datanya lewat menu terkait (misalnya "Dipacking Oleh" di Dashboard).`,
       already_processed: true,
     });
   }

@@ -57,7 +57,7 @@
     bar.innerHTML = `
       <span class="live-pill"><span class="live-dot"></span><span class="live-label">Live</span></span>
       <span class="live-meta">Sinkron kurir: <b data-live="sync">—</b> · Data: <b data-live="refresh">baru</b></span>
-      <button type="button" data-live="now" title="Periksa status kurir sekarang">Sinkronkan</button>
+      <button type="button" data-live="now" title="Cek status kurir sekarang">Sinkronkan</button>
       <button type="button" data-live="toggle" title="Jeda atau lanjutkan pembaruan otomatis"></button>`;
     // Aktivitas kurir: SATU baris ringkas (jumlah diterima / di-pickup + jam terakhir). Daftar
     // lengkapnya baru muncul kalau diklik, jadi gak menuhin layar tiap ada update.
@@ -163,7 +163,7 @@
         if (typeof toast === 'function') toast('Pembaruan kurir: ' + parts.join(', ') + '.', 'ok');
         refreshData();
       } else if (manual && typeof toast === 'function') {
-        toast(r.candidates ? `${r.checked} resi diperiksa, belum ada perubahan status.` : 'Semua resi baru saja diperiksa. Tidak ada yang perlu disinkronkan.', 'info');
+        toast(r.candidates ? `${r.checked} resi dicek, belum ada perubahan status.` : 'Semua resi baru saja dicek. Tidak ada yang perlu disinkronkan.', 'info');
       }
     } catch (e) {
       state = 'error';

@@ -36,7 +36,7 @@ router.post('/', requireAuth, requireRole('admin'), upload.single('file'), async
   if (!req.file) return res.status(400).json({ error: 'File tidak ditemukan' });
 
   // Opsional: admin bisa pilih "Packing oleh" di form kalau SEMUA pesanan di file ini
-  // di-packing oleh 1 orang yang sama (biasanya karena belum pernah discan lewat menu Scan
+  // dipacking oleh 1 orang yang sama (biasanya karena belum pernah discan lewat menu Scan
   // Packing, jadi kalau dibiarkan bakal tampil "N/A" terus di Tracking/Export).
   let packerId = null;
   const packerIdRaw = req.body.packed_by;
@@ -67,7 +67,7 @@ router.post('/', requireAuth, requireRole('admin'), upload.single('file'), async
     }
   }
   if (!rows) {
-    return res.status(400).json({ error: 'Kolom "No. Pesanan" tidak ditemukan di file. Periksa kembali file yang diupload.' });
+    return res.status(400).json({ error: 'Kolom "No. Pesanan" tidak ditemukan di file. Cek lagi file yang diupload.' });
   }
 
   const seenInFile = new Set();

@@ -23,11 +23,11 @@ async function cvLookup(value) {
   const q = input.value.trim();
   const out = document.getElementById('cvResult');
   if (!q) return;
-  out.innerHTML = '<div class="card"><div class="empty-state">Memeriksa...</div></div>';
+  out.innerHTML = '<div class="card"><div class="empty-state">Mengecek...</div></div>';
   try {
     const data = await api('/cek-pesanan/lookup?q=' + encodeURIComponent(q));
     if (!data.orders.length) {
-      out.innerHTML = '<div class="result-box result-danger"><div class="icon">' + statusIcon('warn') + '</div><div class="msg">Pesanan tidak ditemukan</div><div class="sub">Periksa kembali nomornya. Pesanan mungkin belum diimport ke sistem.</div></div>';
+      out.innerHTML = '<div class="result-box result-danger"><div class="icon">' + statusIcon('warn') + '</div><div class="msg">Pesanan tidak ditemukan</div><div class="sub">Cek lagi nomornya. Bisa jadi pesanannya belum diimport.</div></div>';
       return;
     }
     cvOrders = Object.fromEntries(data.orders.map((o) => [o.id, o]));
@@ -51,7 +51,7 @@ function orderCardHtml(o) {
 
   const items = o.items.length ? `
     <table class="cv-items">
-      <thead><tr><th>SKU</th><th>Produk (Inventory)</th><th>Jumlah</th><th>Stok sekarang</th></tr></thead>
+      <thead><tr><th>SKU</th><th>Produk di Inventory</th><th>Jumlah</th><th>Stok Sekarang</th></tr></thead>
       <tbody>${o.items.map((i) => `
         <tr>
           <td><b>${esc(i.sku)}</b></td>
@@ -68,9 +68,9 @@ function orderCardHtml(o) {
 
   const errors = o.checks.some((c) => c.level === 'error');
   const validateForm = `
-    <input id="cvNote-${o.id}" type="text" maxlength="300" placeholder="Catatan (opsional), misalnya: box sudah diperiksa 2x">
-    <button class="btn" onclick="cvValidate(${o.id}, false)" ${errors ? 'disabled title="Selesaikan masalah yang ditandai merah terlebih dahulu"' : ''}>${o.validated_at ? 'Validasi Ulang' : 'Validasi Pesanan'}</button>
-    ${errors && isAdmin ? `<button class="btn-outline" style="color:var(--danger); border-color:var(--danger);" onclick="cvValidate(${o.id}, true)">Paksa Validasi (admin)</button>` : ''}`;
+    <input id="cvNote-${o.id}" type="text" maxlength="300" placeholder="Catatan (opsional), misalnya: box sudah dicek 2x">
+    <button class="btn" onclick="cvValidate(${o.id}, false)" ${errors ? 'disabled title="Selesaikan masalah yang ditandai merah dulu"' : ''}>${o.validated_at ? 'Validasi Ulang' : 'Validasi Pesanan'}</button>
+    ${errors && isAdmin ? `<button class="btn-outline btn-danger-outline" onclick="cvValidate(${o.id}, true)" title="Khusus admin">Tetap Validasi</button>` : ''}`;
 
   return `
   <div class="card cv-order ${lateCls} ${validCls}" id="cv-card-${o.id}">
@@ -84,14 +84,14 @@ function orderCardHtml(o) {
         ${lateBadge(o.late)}
         ${packBadge}
         <span class="badge ${rc}">${rl}</span>
-        ${o.validated_at ? '<span class="badge badge-ok">Tervalidasi</span>' : '<span class="badge badge-muted">Belum divalidasi</span>'}
+        ${o.validated_at ? '<span class="badge badge-ok">Tervalidasi</span>' : '<span class="badge badge-muted">Belum Divalidasi</span>'}
       </div>
     </div>
     <div class="cv-grid">
-      <div><span class="lbl">Toko / Platform</span>${esc([o.toko, o.platform].filter(Boolean).join(' · ') || '-')}</div>
+      <div><span class="lbl">Toko / Platform</span>${esc([o.toko, platformLabel(o.platform)].filter(Boolean).join(' · ') || '-')}</div>
       <div><span class="lbl">Penerima</span>${esc(o.nama_penerima || '-')}${o.kota ? ` (${esc(o.kota)})` : ''}</div>
       <div><span class="lbl">Pesanan dibuat</span>${esc(o.waktu_pesanan_dibuat || '-')}</div>
-      <div><span class="lbl">Di-packing oleh</span>${o.status_packing === 'sudah_packing' ? esc(o.packed_by_name || 'N/A') : '-'}</div>
+      <div><span class="lbl">Dipacking oleh</span>${o.status_packing === 'sudah_packing' ? esc(o.packed_by_name || 'N/A') : '-'}</div>
     </div>
     <ul class="cv-checks">
       ${o.checks.map((c) => `<li class="cv-check ${c.level}"><span class="ico">${checkIcon(c.level)}</span><span>${esc(c.text)}</span></li>`).join('')}
@@ -104,7 +104,7 @@ function orderCardHtml(o) {
 
 async function cvValidate(id, force) {
   const note = (document.getElementById('cvNote-' + id) || {}).value || '';
-  if (force && !confirm('Pesanan ini masih memiliki masalah yang ditandai merah. Tetap validasi?')) return;
+  if (force && !confirm('Pesanan ini masih punya masalah yang ditandai merah. Tetap validasi?')) return;
   try {
     const data = await api(`/cek-pesanan/${id}/validate`, { method: 'POST', body: JSON.stringify({ note, force }) });
     replaceCard(data.order);
@@ -146,17 +146,17 @@ async function loadCounts() {
     document.getElementById('cntLate').textContent = d.late_count;
     document.getElementById('cntSoon').textContent = d.soon_count;
     const t = d.thresholds || {};
-    document.getElementById('hintCritical').textContent = t.critical_hours ? `(>${t.critical_hours} jam)` : '';
-    document.getElementById('hintLate').textContent = t.late_hours ? `(>${t.late_hours} jam)` : '';
-    document.getElementById('hintSoon').textContent = t.soon_hours ? `(${t.soon_hours}-${t.late_hours} jam)` : '';
+    document.getElementById('hintCritical').textContent = t.critical_hours ? `> ${t.critical_hours} jam` : '';
+    document.getElementById('hintLate').textContent = t.late_hours ? `> ${t.late_hours} jam` : '';
+    document.getElementById('hintSoon').textContent = t.soon_hours ? `${t.soon_hours}–${t.late_hours} jam` : '';
   } catch (e) { /* diamkan */ }
 }
 
 async function loadLate(page) {
   latePage = Math.max(1, page || 1);
   const tbody = document.getElementById('lateTable');
-  const title = { all: 'Paket terlambat dikirim', critical: 'Paket kritis', soon: 'Paket hampir terlambat' }[lateLevel];
-  document.getElementById('lateTitle').innerHTML = `${title} <span class="hint">(terlama di atas. Klik baris untuk memeriksa dan memvalidasi)</span>`;
+  const title = { all: 'Paket Terlambat Dikirim', critical: 'Paket Kritis', soon: 'Paket Hampir Terlambat' }[lateLevel];
+  document.getElementById('lateTitle').innerHTML = `${title} <span class="hint">Terlama di atas. Klik baris untuk mengecek.</span>`;
   try {
     const params = new URLSearchParams({ level: lateLevel, page: latePage, limit: LATE_PAGE_LIMIT });
     const pf = document.getElementById('latePackingFilter').value;
@@ -168,7 +168,7 @@ async function loadLate(page) {
         <td>${lateBadge(o.late)}</td>
         <td>${esc(o.no_pesanan)}</td>
         <td>${esc(o.no_resi || '-')}</td>
-        <td>${esc([o.toko, o.platform].filter(Boolean).join(' · ') || '-')}</td>
+        <td>${esc([o.toko, platformLabel(o.platform)].filter(Boolean).join(' · ') || '-')}</td>
         <td>${esc(o.opsi_pengiriman || '-')}</td>
         <td>${esc(o.nama_penerima || '-')}</td>
         <td>${formatSkuChips(o.sku)}</td>
