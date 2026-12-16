@@ -96,6 +96,21 @@ Tab terpisah dari Import Pesanan biasa. Admin upload file export marketplace yan
 
 Tabel "Pesanan Sudah Dikirim" di Dashboard nampilin semua pesanan berstatus resi `dikirim`, urut dari yang paling baru ditandai. Begitu status resi jadi `dikirim` (dari mana pun sumbernya: import Kirim Pesanan, update manual, atau auto-tracking kurir), `status_packing` ikut otomatis ditandai `sudah_packing` — soalnya kalau sudah dikirim ya pasti sudah kelar packing, meski belum pernah discan lewat menu Scan Packing. Bedanya: kolom "Di-packing Oleh" bakal tampil **N/A** buat pesanan yang statusnya kelar packing lewat cara ini (bukan discan beneran).
 
+## Hosting: Hostinger (sejak 16 Des 2026)
+
+Website sekarang jalan di **Hostinger** (Web App Node.js) dengan domain **packingsistem.my.id**. Alamat lama `packingsistem.vercel.app` hanya mengalihkan ke domain baru (lihat `redirects` di `vercel.json`). Database tetap Supabase, jadi tidak ada data yang dipindah.
+
+- **Entry file**: `serve.js` (Express: file statis + semua `/api/*`). Framework preset di hPanel: Express, Node.js 22, tanpa build script.
+- **Deploy**: otomatis tiap push ke `main` (hPanel → Website → packingsistem.my.id → Penempatan).
+- **Environment variable** (hPanel → Variabel environment): `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `BINDERBYTE_API_KEY`. `JWT_SECRET` opsional: kalau kosong, kunci token login diturunkan dari `SUPABASE_SERVICE_ROLE_KEY`. `CRON_SECRET` opsional: kalau kosong, `/api/cron/*` lewat URL tertutup (jadwal rutin tidak butuh itu).
+- **Jadwal otomatis** (hPanel → Tingkat lanjut → Cron Jobs, tipe Node.js):
+  - `scripts/cron.js resi` **tiap menit** (`* * * * *`). SPX yang sudah di-packing dicek ke spx.co.id tiap menit (06.00 sampai 23.00 WIB), yang belum di-packing tiap 5 menit, dan tiap ~10 menit jalan cek lengkap seperti jadwal lama (semua kurir + pantau SPX sampai diterima). BinderByte tidak dipakai di cek tiap menit.
+  - `scripts/cron.js cleanup` sekali sehari (hapus pesanan lebih dari 60 hari).
+  - Cron Hostinger tidak otomatis membawa variabel website; `scripts/cron.js` memuat sendiri `hbuilds/config/.env`.
+- Proses Node.js di Hostinger dimatikan saat tidak ada pengunjung dan dinyalakan lagi oleh request berikutnya, jadi jangan menaruh timer/pekerjaan latar di dalam server. Pakai cron.
+
+Bagian "Deploy di Vercel" dan "Cron" di bawah adalah catatan lama sebelum pindah.
+
 ## 1. Setup Supabase
 
 1. Bikin akun / login di [supabase.com](https://supabase.com) → **New Project**.

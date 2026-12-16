@@ -1,5 +1,6 @@
 // Mesin sinkronisasi status resi -- dipakai bersama oleh:
-//   - GET  /api/cron/refresh-resi  (Vercel Cron + GitHub Actions tiap ~10 menit)
+//   - scripts/cron.js resi         (cron Hostinger TIAP MENIT: SPX dicek terus, kurir lain tiap ~10 menit)
+//   - GET  /api/cron/refresh-resi  (pemanggil lewat URL, butuh CRON_SECRET)
 //   - POST /api/orders/live-sync   (dipanggil dashboard yang lagi dibuka, tiap ~2 menit)
 //
 // Dua tahap per run:
@@ -35,7 +36,9 @@ const notInstant = (q) => q
   .not('opsi_pengiriman', 'ilike', '%sameday%')
   .not('opsi_pengiriman', 'ilike', '%same day%');
 
-async function queryPickup({ limit, minRecheckMinutes, spx }) {
+// unpackedRecheckMinutes: pesanan yang BELUM di-packing gak mungkin baru saja dijemput kurir, jadi
+// cukup dicek tiap N menit; yang SUDAH di-packing (tinggal nunggu kurir) dicek tiap run.
+async function queryPickup({ limit, minRecheckMinutes, spx, unpackedRecheckMinutes = 0 }) {
   let q = notInstant(supabase
     .from('orders')
     .select(COLS)
@@ -49,18 +52,24 @@ async function queryPickup({ limit, minRecheckMinutes, spx }) {
   // ditembak kalau beberapa dashboard kebuka bersamaan).
   const { data, error } = await q
     .order('resi_last_checked_at', { ascending: true, nullsFirst: true })
-    .limit(minRecheckMinutes ? limit * 3 : limit);
+    .limit(minRecheckMinutes || unpackedRecheckMinutes ? limit * 3 : limit);
   if (error) throw new Error('Gagal ambil kandidat pickup: ' + error.message);
   const iso = minRecheckMinutes ? minutesAgoIso(minRecheckMinutes) : null;
-  return (data || []).filter((o) => !iso || checkedBefore(o, iso)).slice(0, limit);
+  const isoUnpacked = unpackedRecheckMinutes ? minutesAgoIso(unpackedRecheckMinutes) : null;
+  const packed = (o) => o.status_packing === 'sudah_packing';
+  const rows = (data || []).filter((o) => (!iso || checkedBefore(o, iso)) && (!isoUnpacked || packed(o) || checkedBefore(o, isoUnpacked)));
+  // Yang sudah di-packing didahulukan (urutan "paling lama belum dicek" tetap terjaga di tiap kelompok).
+  if (isoUnpacked) rows.sort((a, b) => Number(packed(b)) - Number(packed(a)));
+  return rows.slice(0, limit);
 }
 
 // SPX (gratis, langsung ke spx.co.id) diambil duluan; sisa kuota baru buat kurir lain via
 // BinderByte -- itupun cuma kalau BinderByte lagi bisa dipakai (saldo ada).
-async function fetchPickupCandidates({ limit, minRecheckMinutes, spxOn }) {
-  const spx = spxOn ? await queryPickup({ limit, minRecheckMinutes, spx: true }) : [];
+// spxOnly = true: kurir lain (BinderByte, berbayar per cek) dilewati sama sekali.
+async function fetchPickupCandidates({ limit, minRecheckMinutes, spxOn, spxOnly, unpackedRecheckMinutes }) {
+  const spx = spxOn ? await queryPickup({ limit, minRecheckMinutes, spx: true, unpackedRecheckMinutes }) : [];
   const room = limit - spx.length;
-  const others = room > 0 && isBinderByteAvailable() ? await queryPickup({ limit: room, minRecheckMinutes, spx: false }) : [];
+  const others = !spxOnly && room > 0 && isBinderByteAvailable() ? await queryPickup({ limit: room, minRecheckMinutes, spx: false }) : [];
   return [...spx, ...others];
 }
 
@@ -92,11 +101,14 @@ async function fetchTransitCandidates({ limit }) {
  * @param {number} opts.requestTimeoutMs   timeout per request ke kurir
  * @param {number} [opts.minRecheckMinutes] lewati pesanan yang baru dicek < N menit lalu
  * @param {string|null} [opts.actorId]     user yang memicu (buat log potong stok)
+ * @param {boolean} [opts.spxOnly]         cuma kurir gratis (SPX langsung); BinderByte gak disentuh sama sekali
+ * @param {number} [opts.unpackedRecheckMinutes] pesanan belum di-packing cukup dicek tiap N menit
  */
 async function runResiSync(opts) {
   const {
     maxPickup = 150, maxTransit = 60, timeBudgetMs = 7500, concurrency = 8,
     requestTimeoutMs = 6000, minRecheckMinutes = 0, actorId = null,
+    spxOnly = false, unpackedRecheckMinutes = 0,
   } = opts || {};
   const startedAt = Date.now();
   const hasBinderByte = !!process.env.BINDERBYTE_API_KEY;
@@ -107,8 +119,9 @@ async function runResiSync(opts) {
     failed: 0, skipped_no_courier: 0, stopped_early: false, changes: [],
   };
   if (!hasBinderByte && !spxDirectOn) return { ...results, skipped: true, reason: 'Tidak ada sumber tracking aktif' };
+  if (spxOnly && !spxDirectOn) return { ...results, skipped: true, reason: 'Cek SPX langsung dimatikan' };
 
-  const pickup = await fetchPickupCandidates({ limit: maxPickup, minRecheckMinutes, spxOn: spxDirectOn });
+  const pickup = await fetchPickupCandidates({ limit: maxPickup, minRecheckMinutes, spxOn: spxDirectOn, spxOnly, unpackedRecheckMinutes });
   const transit = maxTransit > 0 && spxDirectOn ? await fetchTransitCandidates({ limit: maxTransit }) : [];
   const queue = [...pickup.map((o) => ({ o, phase: 'pickup' })), ...transit.map((o) => ({ o, phase: 'transit' }))];
   results.candidates = queue.length;
@@ -124,7 +137,7 @@ async function runResiSync(opts) {
     await Promise.all(batch.map(async ({ o: order, phase }) => {
       let tracked;
       try {
-        tracked = await trackResi({ noResi: order.no_resi, opsiPengiriman: order.opsi_pengiriman, timeoutMs: requestTimeoutMs });
+        tracked = await trackResi({ noResi: order.no_resi, opsiPengiriman: order.opsi_pengiriman, timeoutMs: requestTimeoutMs, freeOnly: spxOnly });
       } catch (e) {
         if (e.message && e.message.startsWith('Kurir tidak dikenali')) results.skipped_no_courier++;
         else results.failed++;

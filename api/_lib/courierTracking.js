@@ -435,7 +435,8 @@ function freeProvidersFor(courierCode) {
 }
 
 // Lempar Error dengan .userMessage buat pesan yang aman ditampilkan ke user.
-async function trackResi({ noResi: rawNoResi, opsiPengiriman, timeoutMs }) {
+// freeOnly = true: jangan pernah jatuh ke BinderByte (berbayar) -- dipakai cek SPX tiap menit.
+async function trackResi({ noResi: rawNoResi, opsiPengiriman, timeoutMs, freeOnly = false }) {
   const noResi = String(rawNoResi || '').replace(/[\s\u00A0\u200B-\u200D\uFEFF]+/g, ''); // resi legacy yang kotor tetap bisa dilacak
 
   const courierCode = detectCourierCode(opsiPengiriman);
@@ -458,6 +459,12 @@ async function trackResi({ noResi: rawNoResi, opsiPengiriman, timeoutMs }) {
   }
 
   // 2) Cadangan berbayar. Kalau gak tersedia, kembalikan error provider gratis (lebih informatif).
+  if (freeOnly) {
+    if (freeError) throw freeError;
+    const err = new Error(`Kurir ${courierCode} tidak punya jalur cek gratis`);
+    err.userMessage = 'Jasa kirim ini tidak bisa dicek lewat jalur gratis.';
+    throw err;
+  }
   if (!isBinderByteAvailable() && freeError) throw freeError;
   return trackBinderByte(noResi, courierCode, timeoutMs);
 }

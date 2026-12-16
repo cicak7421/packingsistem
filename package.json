@@ -1,15 +1,20 @@
 {
   "name": "flowmua",
   "version": "1.0.0",
-  "description": "Sistem tracking packing & pengiriman pesanan marketplace (Vercel + Supabase)",
+  "description": "Sistem tracking packing & pengiriman pesanan marketplace (Node.js + Supabase)",
   "private": true,
+  "main": "serve.js",
   "scripts": {
-    "dev": "node api/index.js",
-    "stamp": "node scripts/stamp-assets.js"
+    "start": "node serve.js",
+    "dev": "node serve.js",
+    "stamp": "node scripts/stamp-assets.js",
+    "cron:resi": "node scripts/cron.js resi",
+    "cron:cleanup": "node scripts/cron.js cleanup"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.4",
     "bcryptjs": "^2.4.3",
+    "compression": "^1.8.2",
     "cors": "^2.8.5",
     "exceljs": "^4.4.0",
     "express": "^4.19.2",

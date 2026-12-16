@@ -1,6 +1,21 @@
 const jwt = require('jsonwebtoken');
 const supabase = require('./supabase');
-const SECRET = process.env.JWT_SECRET || 'ganti-secret-ini-di-env';
+const crypto = require('crypto');
+
+// Kunci tanda tangan token login.
+//   1. JWT_SECRET dari environment, kalau diisi.
+//   2. Kalau tidak diisi: diturunkan dari SUPABASE_SERVICE_ROLE_KEY (rahasia yang memang sudah ada
+//      di server), jadi token TIDAK bisa dipalsukan orang yang cuma membaca kode ini.
+//   3. Deployment Vercel lama masih memakai kunci bawaan lama supaya sesi yang sedang login tidak
+//      putus sebelum pindah hosting. Begitu alamat Vercel cuma jadi pengalih, jalur ini tidak terpakai.
+function resolveSecret() {
+  if (process.env.JWT_SECRET) return process.env.JWT_SECRET;
+  const legacy = 'ganti-secret-ini-di-env';
+  if (process.env.VERCEL) return legacy;
+  const base = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  return base ? crypto.createHmac('sha256', base).update('flowmua-jwt-v1').digest('hex') : legacy;
+}
+const SECRET = resolveSecret();
 
 function requireAuth(req, res, next) {
   const header = req.headers.authorization;
