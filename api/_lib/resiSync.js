@@ -25,6 +25,13 @@ const { autoDeductStockForOrders } = require('./inventoryHelpers');
 const COLS = 'id, no_pesanan, sku, jumlah, status_packing, no_resi, opsi_pengiriman, status_resi, resi_last_checked_at, dikirim_at';
 const TRANSIT_MAX_DAYS = Number(process.env.RESI_TRANSIT_MAX_DAYS || 14);
 const TRANSIT_RECHECK_MIN = Number(process.env.RESI_TRANSIT_RECHECK_MINUTES || 180);
+// Kurir BERBAYAR (BinderByte, bayar per cek -- J&T Express, SiCepat, JNE, dll). Supaya saldo awet:
+//   - cuma pesanan yang SUDAH di-packing (tinggal nunggu kurir) yang dicek otomatis,
+//   - tiap pesanan paling sering sekali per PAID_RECHECK_MIN menit,
+//   - paling banyak PAID_MAX_PER_RUN pesanan per run.
+// Tombol "cek status" manual di dashboard tidak kena batas ini.
+const PAID_RECHECK_MIN = Number(process.env.PAID_RESI_RECHECK_MINUTES || 60);
+const PAID_MAX_PER_RUN = Number(process.env.PAID_RESI_MAX_PER_RUN || 25);
 
 function chunk(arr, size) {
   const out = [];
@@ -50,7 +57,8 @@ async function queryPickup({ limit, minRecheckMinutes, spx, unpackedRecheckMinut
     .not('no_resi', 'is', null)
     .neq('no_resi', '')
     .eq('status_resi', 'belum_dikirim'));
-  q = spx ? onlyFree(q) : exceptFree(q);
+  q = spx ? onlyFree(q) : exceptFree(q).eq('status_packing', 'sudah_packing');
+  if (!spx) minRecheckMinutes = Math.max(Number(minRecheckMinutes) || 0, PAID_RECHECK_MIN);
   // Ambil lebih banyak dari limit, lalu saring yang baru-baru ini sudah dicek (biar gak dobel
   // ditembak kalau beberapa dashboard kebuka bersamaan).
   const { data, error } = await q
@@ -66,13 +74,14 @@ async function queryPickup({ limit, minRecheckMinutes, spx, unpackedRecheckMinut
   return rows.slice(0, limit);
 }
 
-// SPX (gratis, langsung ke spx.co.id) diambil duluan; sisa kuota baru buat kurir lain via
-// BinderByte -- itupun cuma kalau BinderByte lagi bisa dipakai (saldo ada).
-// spxOnly = true: kurir lain (BinderByte, berbayar per cek) dilewati sama sekali.
-async function fetchPickupCandidates({ limit, minRecheckMinutes, spxOn, spxOnly, unpackedRecheckMinutes }) {
+// Kurir gratis (SPX, J&T Cargo) diambil duluan. Kurir berbayar (BinderByte) punya jatah sendiri yang
+// kecil dan hemat (lihat PAID_* di atas) -- itupun cuma kalau BinderByte lagi bisa dipakai (saldo ada).
+// Dulu kurir berbayar cuma kebagian "sisa kuota" setelah SPX, jadi praktis tidak pernah dicek.
+// spxOnly / skipPaid = true: kurir berbayar dilewati sama sekali.
+async function fetchPickupCandidates({ limit, minRecheckMinutes, spxOn, spxOnly, skipPaid, unpackedRecheckMinutes }) {
   const spx = spxOn ? await queryPickup({ limit, minRecheckMinutes, spx: true, unpackedRecheckMinutes }) : [];
-  const room = limit - spx.length;
-  const others = !spxOnly && room > 0 && isBinderByteAvailable() ? await queryPickup({ limit: room, minRecheckMinutes, spx: false }) : [];
+  const paidOn = !spxOnly && !skipPaid && isBinderByteAvailable();
+  const others = paidOn ? await queryPickup({ limit: Math.min(PAID_MAX_PER_RUN, limit), minRecheckMinutes, spx: false }) : [];
   return [...spx, ...others];
 }
 
@@ -106,12 +115,13 @@ async function fetchTransitCandidates({ limit }) {
  * @param {string|null} [opts.actorId]     user yang memicu (buat log potong stok)
  * @param {boolean} [opts.spxOnly]         cuma kurir gratis (SPX langsung); BinderByte gak disentuh sama sekali
  * @param {number} [opts.unpackedRecheckMinutes] pesanan belum di-packing cukup dicek tiap N menit
+ * @param {boolean} [opts.skipPaid]        lewati kurir berbayar di run ini (mis. saldo BinderByte habis / malam hari)
  */
 async function runResiSync(opts) {
   const {
     maxPickup = 150, maxTransit = 60, timeBudgetMs = 7500, concurrency = 8,
     requestTimeoutMs = 6000, minRecheckMinutes = 0, actorId = null,
-    spxOnly = false, unpackedRecheckMinutes = 0,
+    spxOnly = false, unpackedRecheckMinutes = 0, skipPaid = false,
   } = opts || {};
   const startedAt = Date.now();
   const hasBinderByte = !!process.env.BINDERBYTE_API_KEY;
@@ -124,7 +134,8 @@ async function runResiSync(opts) {
   if (!hasBinderByte && !spxDirectOn) return { ...results, skipped: true, reason: 'Tidak ada sumber tracking aktif' };
   if (spxOnly && !spxDirectOn) return { ...results, skipped: true, reason: 'Cek SPX langsung dimatikan' };
 
-  const pickup = await fetchPickupCandidates({ limit: maxPickup, minRecheckMinutes, spxOn: spxDirectOn, spxOnly, unpackedRecheckMinutes });
+  const pickup = await fetchPickupCandidates({ limit: maxPickup, minRecheckMinutes, spxOn: spxDirectOn, spxOnly, skipPaid, unpackedRecheckMinutes });
+  results.paid_candidates = pickup.filter((o) => !isFreeDirectCourier(o.opsi_pengiriman)).length;
   const transit = maxTransit > 0 && spxDirectOn ? await fetchTransitCandidates({ limit: maxTransit }) : [];
   const queue = [...pickup.map((o) => ({ o, phase: 'pickup' })), ...transit.map((o) => ({ o, phase: 'transit' }))];
   results.candidates = queue.length;
@@ -183,6 +194,8 @@ async function runResiSync(opts) {
     try { await autoDeductStockForOrders(newlyPacked, actorId); } catch (e) { console.error('[resiSync] auto-deduct stok gagal:', e.message); }
   }
   results.duration_ms = Date.now() - startedAt;
+  // true = BinderByte baru saja menolak (saldo / kuota / API key) -> pemanggil sebaiknya jeda dulu.
+  results.binderbyte_blocked = hasBinderByte && !isBinderByteAvailable();
   return results;
 }
 

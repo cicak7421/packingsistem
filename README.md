@@ -108,6 +108,7 @@ Website sekarang jalan di **Hostinger** (Web App Node.js) dengan domain **packin
   - `scripts/cron.js cleanup` sekali sehari (hapus pesanan lebih dari 60 hari).
   - Cron Hostinger tidak otomatis membawa variabel website; `scripts/cron.js` memuat sendiri `hbuilds/config/.env`.
 - Kurir lain: situs lacak SiCepat dan JNE meminta 5 digit terakhir nomor HP PENERIMA (di data marketplace nomornya disamarkan), jadi tidak bisa dicek langsung; J&T Express meminta 4 digit terakhir HP penerima ATAU pengirim. Cara menambah kurir gratis baru: buat fungsi `trackXxxDirect` di `api/_lib/courierTracking.js`, daftarkan di `FREE_PROVIDERS`, dan tambahkan pola namanya di `FREE_COURIER_ILIKE`.
+- Kurir berbayar lewat BinderByte (J&T Express, SiCepat, JNE, dll): supaya saldo awet, cron cuma mengecek pesanan yang sudah di-packing, tiap pesanan paling sering sekali per 60 menit (`PAID_RESI_RECHECK_MINUTES`), maksimal 25 pesanan per run (`PAID_RESI_MAX_PER_RUN`), hanya jam 06.00 sampai 23.00 WIB, dan berhenti 3 jam kalau BinderByte menolak karena saldo habis. Situs J&T Express (jet.co.id) dilindungi captcha dan sidik jari browser, jadi tidak dibuatkan pengecek otomatis langsung.
 - Proses Node.js di Hostinger dimatikan saat tidak ada pengunjung dan dinyalakan lagi oleh request berikutnya, jadi jangan menaruh timer/pekerjaan latar di dalam server. Pakai cron.
 
 Bagian "Deploy di Vercel" dan "Cron" di bawah adalah catatan lama sebelum pindah.

@@ -49,6 +49,7 @@ const FAST_TO_HOUR_WIB = Number(process.env.CRON_SPX_FAST_TO_HOUR || 23);
 const FULL_EVERY_MIN = Number(process.env.CRON_RESI_FULL_EVERY_MINUTES || 10);
 const UNPACKED_RECHECK_MIN = Number(process.env.CRON_SPX_UNPACKED_RECHECK_MINUTES || 5);
 const BACKOFF_MIN = 10; // kalau kurir menolak banyak permintaan sekaligus, istirahat dulu segini menit
+const PAID_BLOCK_HOURS = 3; // kalau BinderByte menolak (saldo habis), jangan dicoba lagi selama segini jam
 // Alamat website sendiri, dipanggil tiap menit supaya proses Node.js di Hostinger tetap "hangat"
 // (Hostinger mematikan proses yang lama tidak dikunjungi; pengunjung pertama jadi menunggu lama).
 const APP_URL = String(process.env.APP_URL || 'https://packingsistem.my.id').replace(/\/+$/, '');
@@ -105,6 +106,8 @@ async function jobResi() {
   try {
     results = fullDue
       ? await runResiSync({
+        // Kurir berbayar (BinderByte): cuma di jam kerja kurir, dan dijeda kalau saldonya habis.
+        skipPaid: !fastHours || (state.paidBlockedUntil && now < state.paidBlockedUntil),
         maxPickup: Number(process.env.CRON_RESI_MAX_PER_RUN || 150),
         maxTransit: Number(process.env.CRON_RESI_TRANSIT_PER_RUN || 60),
         timeBudgetMs: RUN_BUDGET_MS, concurrency: Number(process.env.CRON_RESI_CONCURRENCY || 8), requestTimeoutMs: 6000,
@@ -122,6 +125,7 @@ async function jobResi() {
   // menit. Cuma dinilai di mode cepat (di mode lengkap, gagal bisa dari BinderByte yang saldonya habis).
   const blocked = Object.entries(summary.failure_reasons || {}).reduce((n, [msg, c]) => n + (BLOCKED_RE.test(msg) ? c : 0), 0);
   if (!fullDue && blocked >= 10 && blocked > summary.checked) writeState({ blockedUntil: Date.now() + BACKOFF_MIN * 60000 });
+  if (summary.binderbyte_blocked) writeState({ paidBlockedUntil: Date.now() + PAID_BLOCK_HOURS * 3600000 });
   log({ job: 'resi', mode, ...summary, warm, changed: (changes || []).map((c) => `${c.no_resi}:${c.status}`) });
 }
 
