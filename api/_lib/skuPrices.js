@@ -4,8 +4,10 @@
 // Pesanan biasa (hasil import Excel / input manual yang ada harganya) TIDAK pakai tabel ini --
 // estimasinya diambil dari kolom "Total Jumlah Pesanan" (subtotal_pesanan) apa adanya.
 //
-// Cara ubah harga / nambah SKU baru: edit tabel di bawah, simpan, deploy ulang
-// (atau atur lewat menu Konfigurasi Harga, itu menang atas tabel ini).
+// Cara ubah harga / nambah SKU baru: ubah di Google Sheet "Price List AI" (tab PRICE LIST). Server
+// baca sheet itu otomatis (priceSheet.js), jadi gak perlu deploy ulang. Harga di menu Konfigurasi
+// Harga menang atas sheet. Urutan: Konfigurasi -> SKU_PRICE_EXACT -> Google Sheet (kolom toko, lalu
+// Harga Normal) -> UNIT_PRICES di bawah (cadangan SKU lama yang gak ada di sheet).
 const cleanSkuLocal = (v) => String(v ?? '').replace(/[\s\u00A0\u200B-\u200D\uFEFF]+/g, '').toUpperCase();
 
 // Potongan (%) dari harga SKU buat dapetin ESTIMASI PENGHASILAN advance shipment.
@@ -28,8 +30,8 @@ function splitBundleSku(sku) {
   return { perPack, base: m[2] };
 }
 
-// Harga satuan (per 1 pcs) dari price list "Harga Normal". HANYA ACUAN, bukan patokan inti:
-// harga yang diatur di menu Konfigurasi / SKU_PRICE_EXACT selalu menang.
+// Harga satuan (per 1 pcs) CADANGAN TERAKHIR: cuma dipakai buat SKU yang gak ada di Google Sheet.
+// Harga di menu Konfigurasi / SKU_PRICE_EXACT / Google Sheet selalu menang.
 const UNIT_PRICES = {
   'SP1': 3388,
   'SP2': 3388,
@@ -225,7 +227,8 @@ const PKT50_RE = /^PKT50-.*?(XL|S|M|L)$/; // lazy supaya "...XL" kebaca XL, buka
 
 // Harga acuan 1 pcs untuk SKU satuan (tanpa PKT), atau null kalau gak ada di price list.
 // getOverride (opsional): fungsi SKU -> harga dari menu Konfigurasi, dicek duluan.
-function unitPrice(sku, getOverride) {
+// getListPrice (opsional): fungsi SKU -> harga dari Google Sheet (priceSheet.js), dicek sebelum UNIT_PRICES.
+function unitPrice(sku, getOverride, getListPrice) {
   const key = cleanSkuLocal(sku);
   if (!key) return null;
   if (getOverride) {
@@ -233,6 +236,10 @@ function unitPrice(sku, getOverride) {
     if (o !== null && o !== undefined) return o;
   }
   if (Object.prototype.hasOwnProperty.call(SKU_PRICE_EXACT, key)) return SKU_PRICE_EXACT[key];
+  if (getListPrice) {
+    const l = getListPrice(key);
+    if (l !== null && l !== undefined) return l;
+  }
   if (Object.prototype.hasOwnProperty.call(UNIT_PRICES, key)) return UNIT_PRICES[key];
   return null;
 }
@@ -244,12 +251,12 @@ function unitPrice(sku, getOverride) {
 // Urutan: (1) harga persis SKU paket (Konfigurasi / SKU_PRICE_EXACT)
 //         (2) harga satuan KODE x n (Konfigurasi KODE dulu, baru price list)  -> ACUAN
 //         (3) cadangan PKT50 per ukuran                                       -> ACUAN
-function lineValue(sku, qty, getOverride) {
+function lineValue(sku, qty, getOverride, getListPrice) {
   const key = cleanSkuLocal(sku);
   const bundle = splitBundleSku(key);
   const packs = Number(qty) || 0;
   if (!bundle) {
-    const p = unitPrice(key, getOverride);
+    const p = unitPrice(key, getOverride, getListPrice);
     if (p === null) return null;
     const fromList = !(getOverride && getOverride(key) != null) && !Object.prototype.hasOwnProperty.call(SKU_PRICE_EXACT, key);
     return { total: p * packs, perUnit: p, pcs: packs, acuan: fromList, base: key, perPack: 1 };
@@ -266,7 +273,7 @@ function lineValue(sku, qty, getOverride) {
     return { total: packPrice * packs, perUnit: packPrice / bundle.perPack, pcs, acuan: false, base: bundle.base, perPack: bundle.perPack };
   }
   // (2) acuan: harga satuan KODE x isi paket
-  const u = unitPrice(bundle.base, getOverride);
+  const u = unitPrice(bundle.base, getOverride, getListPrice);
   if (u !== null) {
     return { total: u * pcs, perUnit: u, pcs, acuan: true, base: bundle.base, perPack: bundle.perPack };
   }
@@ -281,8 +288,8 @@ function lineValue(sku, qty, getOverride) {
 
 // Balikin harga SATU SKU (untuk paket = harga 1 paket), atau null kalau belum ada. Dipertahankan
 // buat kode lama; yang baru sebaiknya pakai lineValue().
-function priceForSku(sku, getOverride) {
-  const v = lineValue(sku, 1, getOverride);
+function priceForSku(sku, getOverride, getListPrice) {
+  const v = lineValue(sku, 1, getOverride, getListPrice);
   return v ? Math.round(v.total) : null;
 }
 

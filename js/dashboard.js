@@ -2222,11 +2222,57 @@ async function loadKonfigurasi() {
       ? 'Konfigurasi belum aktif. Jalankan migration-estimasi-config.sql di Supabase SQL Editor. Sebelum itu, estimasi pakai potongan 26% dan harga bawaan sistem.'
       : '';
     renderKonfigPrices();
+    renderKonfigSheet(d.sheet);
     const ex = d.defaults && d.defaults.exact ? Object.entries(d.defaults.exact).map(([k, v]) => `${estEsc(k)} ${estRupiah(v)}`).join(', ') : '';
     const bs = d.defaults && d.defaults.by_size ? ['S', 'M', 'L', 'XL'].filter((k) => d.defaults.by_size[k] != null).map((k) => `${k} ${estRupiah(d.defaults.by_size[k])}`).join(', ') : '';
-    document.getElementById('konfigDefaults').innerHTML = `Dipakai kalau harga SKU belum diatur di tabel di atas. SKU paket <b>PKT{n}-KODE</b> (PKT12, PKT20, PKT50, PKT100, dst.) otomatis dipecah jadi <b>KODE × n pcs</b>, lalu dihargai dari price list satuan × jumlah pcs. Harga bawaan ini hanya acuan: harga yang disimpan di atas selalu diutamakan. Kalau motifnya belum ada di price list, dipakai harga paket 50 per ukuran${bs ? ` (${bs})` : ''}.${ex ? ' Harga khusus bawaan: ' + ex + '.' : ''}`;
+    document.getElementById('konfigDefaults').innerHTML = `Urutan harga: tabel Harga per SKU di atas, lalu Google Sheet (kolom toko kalau pesanannya punya toko, kalau tidak Harga Normal), lalu harga bawaan sistem untuk SKU yang tidak ada di sheet. SKU paket <b>PKT{n}-KODE</b> (PKT12, PKT20, PKT50, PKT100, dst.) otomatis dipecah jadi <b>KODE × n pcs</b>, lalu dihargai dari price list satuan × jumlah pcs. Harga bawaan ini hanya acuan: harga yang disimpan di atas selalu diutamakan. Kalau motifnya belum ada di price list, dipakai harga paket 50 per ukuran${bs ? ` (${bs})` : ''}.${ex ? ' Harga khusus bawaan: ' + ex + '.' : ''}`;
   } catch (e) {
     body.innerHTML = `<tr><td colspan="4" class="empty-state">${estEsc(e.message)}</td></tr>`;
+  }
+}
+
+// Status price list Google Sheet (sinkron otomatis, lihat api/_lib/priceSheet.js).
+function renderKonfigSheet(s) {
+  const el = document.getElementById('konfigSheetStatus');
+  if (!el) return;
+  if (!s) { el.textContent = ''; return; }
+  document.getElementById('konfigSheetUrl').value = s.custom_url || '';
+  const waktu = s.fetched_at ? new Date(s.fetched_at).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }) + ' WIB' : '-';
+  const link = `<a href="${estEsc(s.sheet_edit_url)}" target="_blank" rel="noopener">Buka sheet</a>`;
+  const toko = s.stores && s.stores.length ? ` Kolom harga toko: ${s.stores.map(estEsc).join(', ')}.` : '';
+  if (s.source === 'live' && !s.error) {
+    el.style.color = '';
+    el.innerHTML = `<b>Tersambung.</b> ${estNum(s.sku_count)} SKU, terakhir dibaca ${estEsc(waktu)}.${toko} ${link}`;
+  } else if (s.source === 'live') {
+    el.style.color = 'var(--danger)';
+    el.innerHTML = `Pembacaan terakhir gagal: ${estEsc(s.error)} Masih memakai harga yang dibaca ${estEsc(waktu)} (${estNum(s.sku_count)} SKU). ${link}`;
+  } else {
+    el.style.color = 'var(--danger)';
+    el.innerHTML = `<b>Belum tersambung otomatis.</b> ${estEsc(s.error || 'Sheet belum dibaca.')} Sementara memakai salinan sheet per ${estEsc(waktu)} (${estNum(s.sku_count)} SKU). ${link}`;
+  }
+}
+
+async function saveKonfigSheet() {
+  const msg = document.getElementById('konfigSheetMsg');
+  msg.textContent = 'Menyimpan dan membaca sheet...';
+  try {
+    const d = await api('/estimasi/config/sheet', { method: 'PUT', body: JSON.stringify({ url: document.getElementById('konfigSheetUrl').value.trim() }) });
+    renderKonfigSheet(d.sheet);
+    msg.textContent = d.sheet && d.sheet.source === 'live' && !d.sheet.error ? 'Link tersimpan, sheet berhasil dibaca.' : 'Link tersimpan, tapi sheet belum bisa dibaca.';
+  } catch (e) {
+    msg.textContent = e.message;
+  }
+}
+
+async function syncKonfigSheet() {
+  const msg = document.getElementById('konfigSheetMsg');
+  msg.textContent = 'Membaca sheet...';
+  try {
+    const d = await api('/estimasi/config/sheet/sync', { method: 'POST' });
+    renderKonfigSheet(d.sheet);
+    msg.textContent = d.sheet && d.sheet.source === 'live' && !d.sheet.error ? 'Harga sudah diperbarui dari sheet.' : 'Sheet belum bisa dibaca.';
+  } catch (e) {
+    msg.textContent = e.message;
   }
 }
 

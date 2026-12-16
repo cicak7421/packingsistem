@@ -4,6 +4,7 @@ const { requireAuth, requireRole } = require('../auth');
 const { splitSkuQty, cleanSku } = require('../skuHelpers');
 const { lineValue, splitBundleSku, AF_DEFAULT_POTONGAN_PERSEN, SKU_PRICE_EXACT, PKT50_PRICE_BY_SIZE } = require('../skuPrices');
 const { returCols, normKondisi, returQtyMap } = require('../returHelpers');
+const priceSheet = require('../priceSheet');
 
 const router = express.Router();
 
@@ -58,38 +59,52 @@ const normSku = (v) => String(v ?? '').replace(/[\s\u00A0\u200B-\u200D\uFEFF]+/g
 const CONFIG_MISSING_MSG = 'Tabel konfigurasi belum ada di database. Jalankan migration-estimasi-config.sql di Supabase SQL Editor.';
 const isCfgTableErr = (err) => /estimasi_(settings|sku_prices)/i.test(String((err && err.message) || ''));
 
-async function loadConfig(force = false) {
+async function loadConfig(force = false, forceSheet = false) {
   if (!force && Date.now() - configCache.at < CONFIG_TTL_MS) return configCache;
   let potongan = null;
+  let sheetUrl = '';
   const prices = new Map();
   let ready = true;
   try {
     const [st, pr] = await Promise.all([
-      supabase.from('estimasi_settings').select('value').eq('key', 'potongan').maybeSingle(),
+      supabase.from('estimasi_settings').select('key, value').in('key', ['potongan', 'price_sheet_url']),
       supabase.from('estimasi_sku_prices').select('sku, price, note, updated_at'),
     ]);
     if (st.error) ready = false;
-    else if (st.data) {
-      const n = Number(st.data.value);
-      if (Number.isFinite(n)) potongan = Math.min(100, Math.max(0, n));
+    else {
+      for (const r of st.data || []) {
+        if (r.key === 'potongan') {
+          const n = Number(r.value);
+          if (Number.isFinite(n)) potongan = Math.min(100, Math.max(0, n));
+        } else if (r.key === 'price_sheet_url') sheetUrl = String(r.value || '').trim();
+      }
     }
     if (pr.error) ready = false;
     else for (const r of pr.data || []) prices.set(r.sku, { sku: r.sku, price: Number(r.price), note: r.note || '', updated_at: r.updated_at });
   } catch (e) {
     ready = false;
   }
-  configCache = { at: Date.now(), potongan, prices, ready };
+  // Price list Google Sheet: dibaca ulang paling cepat tiap 5 menit (lihat priceSheet.js).
+  await priceSheet.ensure(sheetUrl, force && forceSheet);
+  configCache = { at: Date.now(), potongan, prices, ready, sheetUrl };
   skuOverrides = new Map([...prices.values()].map((r) => [r.sku, r.price]));
   return configCache;
 }
 
-// Harga yang diatur di menu Konfigurasi (menang atas price list di skuPrices.js); null kalau gak ada.
+// Toko ASLI pesanan (dari file import). Pesanan tanpa toko (advance shipment) -> "" -> Harga Normal;
+// label toko otomatis dari tokoName() sengaja TIDAK dipakai buat milih harga.
+function realToko(o) {
+  const t = String((o && o.toko) || "").trim();
+  return t && t !== "-" ? t : "";
+}
+// Harga yang diatur di menu Konfigurasi (menang atas price list); null kalau gak ada.
 function getOverride(key) {
   return skuOverrides.has(key) ? skuOverrides.get(key) : null;
 }
 // Nilai 1 baris item (sudah di-split): { total, perUnit, acuan, ... } atau null kalau harga belum ada.
-function itemValue(it) {
-  return lineValue(it.pack, it.packQty, getOverride);
+// toko = nama toko pesanan: kalau sheet punya kolom harga toko itu, harga toko yang dipakai.
+function itemValue(it, toko) {
+  return lineValue(it.pack, it.packQty, getOverride, (key) => priceSheet.price(key, toko));
 }
 
 const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
@@ -205,7 +220,7 @@ function estimateOrder(order, potonganPersen) {
   const unknown = [];
   const acuan = [];
   for (const it of items) {
-    const v = itemValue(it);
+    const v = itemValue(it, realToko(order));
     if (v === null) unknown.push(it.pack);
     else {
       total += v.total;
@@ -230,7 +245,7 @@ function returValue(o, e) {
   let priced = true;
   for (const it of items) {
     const key = cleanSku(it.sku).toUpperCase();
-    const v = itemValue(it);
+    const v = itemValue(it, realToko(o));
     if (!v) priced = false;
     const cur = per.get(key) || { qty: 0, val: 0 };
     cur.qty += it.qty; cur.val += v ? v.total : 0;
@@ -416,7 +431,43 @@ router.get('/config', requireAuth, requireRole('admin', 'cs'), async (req, res) 
     potongan_default: AF_DEFAULT_POTONGAN_PERSEN,
     prices: [...cfg.prices.values()].sort((a, b) => (a.sku < b.sku ? -1 : 1)),
     defaults: { exact: SKU_PRICE_EXACT, by_size: PKT50_PRICE_BY_SIZE },
+    sheet: { ...priceSheet.status(), custom_url: cfg.sheetUrl || '' },
   });
+});
+
+// Alamat price list harus Google Sheets (biar server gak bisa disuruh buka alamat sembarangan).
+// Link biasa ".../edit#gid=123" otomatis diubah jadi link CSV; link "Publikasikan ke web" dipakai apa adanya.
+function normalizeSheetUrl(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  let u;
+  try { u = new URL(s); } catch (e) { return null; }
+  if (u.protocol !== 'https:' || u.hostname !== 'docs.google.com' || !u.pathname.startsWith('/spreadsheets/d/')) return null;
+  const m = /^\/spreadsheets\/d\/([A-Za-z0-9_-]+)\/(edit|view|htmlview)?$/.exec(u.pathname);
+  if (m && m[1] !== 'e') {
+    const gid = (/[?#&]gid=(\d+)/.exec(u.search + u.hash) || [])[1] || '0';
+    return `https://docs.google.com/spreadsheets/d/${m[1]}/export?format=csv&gid=${gid}`;
+  }
+  return u.toString();
+}
+
+// Simpan alamat price list (kosong = balik ke sheet bawaan), lalu langsung coba baca.
+router.put('/config/sheet', requireAuth, requireRole('admin', 'cs'), async (req, res) => {
+  const url = normalizeSheetUrl(req.body && req.body.url);
+  if (url === null || url.length > 500) return res.status(400).json({ error: 'Link harus link Google Sheets (https://docs.google.com/spreadsheets/...)' });
+  const q = url
+    ? supabase.from('estimasi_settings').upsert({ key: 'price_sheet_url', value: url, updated_at: new Date().toISOString(), updated_by: req.user.id }, { onConflict: 'key' })
+    : supabase.from('estimasi_settings').delete().eq('key', 'price_sheet_url');
+  const { error } = await q;
+  if (error) return res.status(500).json({ error: isCfgTableErr(error) ? CONFIG_MISSING_MSG : 'Gagal menyimpan link: ' + error.message });
+  const cfg = await loadConfig(true, true);
+  res.json({ sheet: { ...priceSheet.status(), custom_url: cfg.sheetUrl || '' } });
+});
+
+// Baca ulang price list dari Google Sheet sekarang juga (tanpa nunggu 5 menit).
+router.post('/config/sheet/sync', requireAuth, requireRole('admin', 'cs'), async (req, res) => {
+  const cfg = await loadConfig(true, true);
+  res.json({ sheet: { ...priceSheet.status(), custom_url: cfg.sheetUrl || '' } });
 });
 
 router.put('/config/potongan', requireAuth, requireRole('admin', 'cs'), async (req, res) => {
@@ -622,7 +673,7 @@ router.get('/export', requireAuth, requireRole('admin', 'cs'), async (req, res) 
       // Pesanan multi-SKU: harga tiap SKU diambil dari skuPrices / Konfigurasi (bukan dibagi rata).
       // Rata-rata (subtotal / jumlah) cuma dipakai kalau pesanan 1 SKU, atau harga SKU-nya belum ada.
       const useSkuPrice = it.sku && (avgPrice === null || rows.length > 1);
-      const val = useSkuPrice ? itemValue(it) : null;
+      const val = useSkuPrice ? itemValue(it, realToko(o)) : null;
       const usedAvg = !val && avgPrice !== null;
       const price = val ? val.perUnit : (usedAvg ? avgPrice : null);
       const lineTotal = it.qty !== null && price !== null ? it.qty * price : null;
