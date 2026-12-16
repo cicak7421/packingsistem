@@ -1786,6 +1786,7 @@ async function loadUsers() {
         <td>${u.active ? '<span class="badge badge-ok">Aktif</span>' : '<span class="badge badge-muted">Nonaktif</span>'}</td>
         <td><div class="row-actions">
           ${u.role !== 'admin' ? `<button class="btn-outline btn-sm" onclick="openPermModal(${u.id})">Atur Akses</button>` : ''}
+          <button class="btn-outline btn-sm" onclick="openResetPwModal(${u.id})">Reset Password</button>
           <button class="btn-outline btn-sm" onclick="toggleActive(${u.id}, ${u.active ? 0 : 1})">${u.active ? 'Nonaktifkan' : 'Aktifkan'}</button>
         </div></td>
       </tr>
@@ -1824,6 +1825,49 @@ async function togglePerm(userId, key, value) {
   } catch (e) {
     alert(e.message || 'Gagal memperbarui izin akses. Coba lagi.');
     openPermModal(userId); // revert tampilan toggle ke kondisi terakhir yang valid
+  }
+}
+
+// ---------- Reset password akun (khusus admin) ----------
+let resetPwUserId = null;
+
+function openResetPwModal(userId) {
+  const u = usersCache.find((x) => x.id === userId);
+  if (!u) return;
+  resetPwUserId = userId;
+  document.getElementById('resetPwSubtitle').textContent = `${u.full_name} · ${u.username}`;
+  const input = document.getElementById('resetPwInput');
+  input.value = '';
+  input.type = 'password';
+  document.getElementById('resetPwShow').checked = false;
+  document.getElementById('resetPwMsg').textContent = '';
+  document.getElementById('resetPwOverlay').style.display = 'flex';
+  setTimeout(() => input.focus(), 50);
+}
+
+function closeResetPwModal() {
+  document.getElementById('resetPwOverlay').style.display = 'none';
+  document.getElementById('resetPwInput').value = '';
+  resetPwUserId = null;
+}
+
+async function submitResetPw() {
+  const msg = document.getElementById('resetPwMsg');
+  const btn = document.getElementById('resetPwBtn');
+  const pw = document.getElementById('resetPwInput').value;
+  if (!resetPwUserId) return;
+  if (pw.length < 6) { msg.textContent = 'Password baru minimal 6 karakter.'; return; }
+  const u = usersCache.find((x) => x.id === resetPwUserId);
+  btn.disabled = true;
+  msg.textContent = '';
+  try {
+    await api(`/users/${resetPwUserId}/reset-password`, { method: 'POST', body: JSON.stringify({ new_password: pw }) });
+    closeResetPwModal();
+    alert(`Password ${u ? u.username : 'akun'} berhasil diganti.`);
+  } catch (e) {
+    msg.textContent = e.message || 'Gagal mengganti password. Coba lagi.';
+  } finally {
+    btn.disabled = false;
   }
 }
 

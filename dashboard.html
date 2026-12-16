@@ -723,6 +723,31 @@
     </div>
   </div>
 
+  <div class="modal-overlay" id="resetPwOverlay" style="display:none;" onclick="if(event.target===this) closeResetPwModal();">
+    <div class="modal-box" style="max-width:400px;">
+      <div class="modal-header">
+        <div>
+          <div class="modal-title">Reset Password</div>
+          <div class="modal-subtitle" id="resetPwSubtitle"></div>
+        </div>
+        <button class="modal-close" onclick="closeResetPwModal()">&times;</button>
+      </div>
+      <div style="margin-top:12px;">
+        <label for="resetPwInput">Password baru <span class="hint">Minimal 6 karakter</span></label>
+        <input type="password" id="resetPwInput" autocomplete="new-password" onkeydown="if(event.key==='Enter'){event.preventDefault(); submitResetPw();}">
+        <label style="display:flex; align-items:center; gap:8px; margin-top:8px; font-weight:400;">
+          <input type="checkbox" id="resetPwShow" style="width:auto;" onchange="document.getElementById('resetPwInput').type = this.checked ? 'text' : 'password'"> Tampilkan password
+        </label>
+      </div>
+      <div class="hint msg-line" id="resetPwMsg" style="color:var(--danger);"></div>
+      <div class="row-actions" style="margin-top:14px; justify-content:flex-end;">
+        <button type="button" class="btn-outline" onclick="closeResetPwModal()">Batal</button>
+        <button type="button" class="btn" id="resetPwBtn" onclick="submitResetPw()">Simpan Password</button>
+      </div>
+      <p class="hint" style="margin:12px 0 0;">Password lama langsung tidak berlaku. Sampaikan password baru ke pemilik akun.</p>
+    </div>
+  </div>
+
 </div>
 
 <div class="modal-overlay" id="orderDetailOverlay" style="display:none;" onclick="if(event.target===this) closeOrderDetail();">
@@ -730,7 +755,7 @@
 </div>
 
 <script src="js/afParser.js?v=b03e8f03"></script>
-<script src="js/dashboard.js?v=7df93d13"></script>
+<script src="js/dashboard.js?v=68781e00"></script>
 <script src="js/todo.js?v=ed770846"></script>
 <script src="js/retur.js?v=acf1b0fb"></script>
 <script src="js/liveSync.js?v=8124f4f4"></script>
