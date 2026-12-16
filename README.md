@@ -104,9 +104,10 @@ Website sekarang jalan di **Hostinger** (Web App Node.js) dengan domain **packin
 - **Deploy**: otomatis tiap push ke `main` (hPanel → Website → packingsistem.my.id → Penempatan).
 - **Environment variable** (hPanel → Variabel environment): `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `BINDERBYTE_API_KEY`. `JWT_SECRET` opsional: kalau kosong, kunci token login diturunkan dari `SUPABASE_SERVICE_ROLE_KEY`. `CRON_SECRET` opsional: kalau kosong, `/api/cron/*` lewat URL tertutup (jadwal rutin tidak butuh itu).
 - **Jadwal otomatis** (hPanel → Tingkat lanjut → Cron Jobs, tipe Node.js):
-  - `scripts/cron.js resi` **tiap menit** (`* * * * *`). SPX yang sudah di-packing dicek ke spx.co.id tiap menit (06.00 sampai 23.00 WIB), yang belum di-packing tiap 5 menit, dan tiap ~10 menit jalan cek lengkap seperti jadwal lama (semua kurir + pantau SPX sampai diterima). BinderByte tidak dipakai di cek tiap menit.
+  - `scripts/cron.js resi` **tiap menit** (`* * * * *`). Kurir dengan jalur cek gratis (SPX lewat spx.co.id, J&T Cargo lewat jtcargo) yang sudah di-packing dicek tiap menit (06.00 sampai 23.00 WIB), yang belum di-packing tiap 5 menit, dan tiap ~10 menit jalan cek lengkap (semua kurir + pantau sampai diterima). BinderByte tidak dipakai di cek tiap menit. Skrip ini juga memanggil `/api/health` tiap menit supaya proses Node.js tetap hangat.
   - `scripts/cron.js cleanup` sekali sehari (hapus pesanan lebih dari 60 hari).
   - Cron Hostinger tidak otomatis membawa variabel website; `scripts/cron.js` memuat sendiri `hbuilds/config/.env`.
+- Kurir lain: situs lacak SiCepat dan JNE meminta 5 digit terakhir nomor HP PENERIMA (di data marketplace nomornya disamarkan), jadi tidak bisa dicek langsung; J&T Express meminta 4 digit terakhir HP penerima ATAU pengirim. Cara menambah kurir gratis baru: buat fungsi `trackXxxDirect` di `api/_lib/courierTracking.js`, daftarkan di `FREE_PROVIDERS`, dan tambahkan pola namanya di `FREE_COURIER_ILIKE`.
 - Proses Node.js di Hostinger dimatikan saat tidak ada pengunjung dan dinyalakan lagi oleh request berikutnya, jadi jangan menaruh timer/pekerjaan latar di dalam server. Pakai cron.
 
 Bagian "Deploy di Vercel" dan "Cron" di bawah adalah catatan lama sebelum pindah.

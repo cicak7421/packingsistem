@@ -14,7 +14,12 @@
 // diurutkan dari yang paling lama belum dicek, jadi sisa yang belum sempat otomatis
 // dilanjutkan di run berikutnya.
 const supabase = require('./supabase');
-const { trackResi, isInstantCourier, isFreeDirectCourier, isBinderByteAvailable } = require('./courierTracking');
+const { trackResi, isInstantCourier, isFreeDirectCourier, isBinderByteAvailable, FREE_COURIER_ILIKE } = require('./courierTracking');
+
+// Kurir dengan jalur cek GRATIS (SPX, J&T Cargo): filter database-nya dibangun dari satu daftar.
+const FREE_OR = FREE_COURIER_ILIKE.map((p) => `opsi_pengiriman.ilike.${p}`).join(',');
+const onlyFree = (q) => q.or(FREE_OR);
+const exceptFree = (q) => FREE_COURIER_ILIKE.reduce((acc, p) => acc.not('opsi_pengiriman', 'ilike', p), q);
 const { autoDeductStockForOrders } = require('./inventoryHelpers');
 
 const COLS = 'id, no_pesanan, sku, jumlah, status_packing, no_resi, opsi_pengiriman, status_resi, resi_last_checked_at, dikirim_at';
@@ -45,9 +50,7 @@ async function queryPickup({ limit, minRecheckMinutes, spx, unpackedRecheckMinut
     .not('no_resi', 'is', null)
     .neq('no_resi', '')
     .eq('status_resi', 'belum_dikirim'));
-  q = spx
-    ? q.or('opsi_pengiriman.ilike.%spx%,opsi_pengiriman.ilike.%shopee%')
-    : q.not('opsi_pengiriman', 'ilike', '%spx%').not('opsi_pengiriman', 'ilike', '%shopee%');
+  q = spx ? onlyFree(q) : exceptFree(q);
   // Ambil lebih banyak dari limit, lalu saring yang baru-baru ini sudah dicek (biar gak dobel
   // ditembak kalau beberapa dashboard kebuka bersamaan).
   const { data, error } = await q
@@ -82,7 +85,7 @@ async function fetchTransitCandidates({ limit }) {
     .gte('dikirim_at', since)
     .not('no_resi', 'is', null)
     .neq('no_resi', '')
-    .or('opsi_pengiriman.ilike.%spx%,opsi_pengiriman.ilike.%shopee%')
+    .or(FREE_OR)
     .order('resi_last_checked_at', { ascending: true, nullsFirst: true })
     .limit(limit * 3);
   if (error) throw new Error('Gagal ambil kandidat transit: ' + error.message);

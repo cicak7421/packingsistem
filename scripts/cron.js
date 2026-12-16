@@ -4,10 +4,10 @@
 //   node scripts/cron.js cleanup   <- sekali sehari
 //
 // "resi" punya dua mode, dipilih otomatis:
-//   - CEPAT (tiap menit, jam 06.00-23.00 WIB): cuma SPX, dicek langsung ke spx.co.id (gratis).
-//     Pesanan yang SUDAH di-packing dicek tiap menit, jadi begitu kurir scan paketnya, status
-//     pindah ke "dikirim" paling lama ~1 menit kemudian. Yang belum di-packing dicek tiap 5 menit.
-//     BinderByte (berbayar) TIDAK pernah dipakai di mode ini.
+//   - CEPAT (tiap menit, jam 06.00-23.00 WIB): cuma kurir yang punya jalur cek GRATIS -- SPX
+//     (spx.co.id) dan J&T Cargo (jtcargo). Pesanan yang SUDAH di-packing dicek tiap menit, jadi
+//     begitu kurir scan paketnya, status pindah ke "dikirim" paling lama ~1 menit kemudian. Yang
+//     belum di-packing dicek tiap 5 menit. BinderByte (berbayar) TIDAK pernah dipakai di mode ini.
 //   - LENGKAP (tiap ~10 menit, 24 jam): sama persis dengan jadwal lama -- semua kurir + pantau
 //     paket SPX yang sudah dikirim sampai "diterima".
 //
@@ -48,7 +48,26 @@ const FAST_FROM_HOUR_WIB = Number(process.env.CRON_SPX_FAST_FROM_HOUR || 6);
 const FAST_TO_HOUR_WIB = Number(process.env.CRON_SPX_FAST_TO_HOUR || 23);
 const FULL_EVERY_MIN = Number(process.env.CRON_RESI_FULL_EVERY_MINUTES || 10);
 const UNPACKED_RECHECK_MIN = Number(process.env.CRON_SPX_UNPACKED_RECHECK_MINUTES || 5);
-const BACKOFF_MIN = 10; // kalau SPX nolak banyak permintaan sekaligus, istirahat dulu segini menit
+const BACKOFF_MIN = 10; // kalau kurir menolak banyak permintaan sekaligus, istirahat dulu segini menit
+// Alamat website sendiri, dipanggil tiap menit supaya proses Node.js di Hostinger tetap "hangat"
+// (Hostinger mematikan proses yang lama tidak dikunjungi; pengunjung pertama jadi menunggu lama).
+const APP_URL = String(process.env.APP_URL || 'https://packingsistem.my.id').replace(/\/+$/, '');
+
+async function keepWarm() {
+  if (process.env.CRON_KEEP_WARM === '0') return null;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
+  const t0 = Date.now();
+  try {
+    const res = await fetch(`${APP_URL}/api/health`, { signal: ctrl.signal, headers: { 'User-Agent': 'flowmua-cron' } });
+    const body = await res.json().catch(() => ({}));
+    return { status: res.status, ms: Date.now() - t0, db_ms: body.db_ms ?? null };
+  } catch (e) {
+    return { error: e.name === 'AbortError' ? 'timeout' : e.message };
+  } finally {
+    clearTimeout(timer);
+  }
+}
 const RUN_BUDGET_MS = 42000; // tiap run harus selesai sebelum menit berikutnya
 const HARD_LIMIT_MS = 55000;
 
@@ -64,16 +83,20 @@ function writeState(patch) {
 }
 const log = (obj) => console.log(JSON.stringify({ at: new Date().toISOString(), ...obj }));
 
+// Gagal yang tandanya kurir lagi membatasi / susah dihubungi (bukan sekadar "resi belum ada riwayat").
+const BLOCKED_RE = /HTTP (403|429|5\d\d)|non-JSON|timeout|Gagal menghubungi|fetch failed/i;
+
 async function jobResi() {
   const now = Date.now();
   const state = readState();
-  if (state.runningSince && now - state.runningSince < HARD_LIMIT_MS) return log({ job: 'resi', skipped: 'run sebelumnya masih jalan' });
+  const warm = await keepWarm(); // selalu, termasuk di luar jam cek cepat
+  if (state.runningSince && now - state.runningSince < HARD_LIMIT_MS) return log({ job: 'resi', skipped: 'run sebelumnya masih jalan', warm });
 
   const wibHour = new Date(now + 7 * 3600000).getUTCHours();
   const fastHours = wibHour >= FAST_FROM_HOUR_WIB && wibHour < FAST_TO_HOUR_WIB;
   const fullDue = !state.lastFullAt || now - state.lastFullAt >= FULL_EVERY_MIN * 60000 - 20000;
   const resting = state.blockedUntil && now < state.blockedUntil;
-  if (!fullDue && (!fastHours || resting)) return log({ job: 'resi', skipped: resting ? 'istirahat dulu, SPX tadi banyak menolak' : 'di luar jam cek cepat' });
+  if (!fullDue && (!fastHours || resting)) return log({ job: 'resi', skipped: resting ? 'istirahat dulu, kurir tadi banyak menolak' : 'di luar jam cek cepat', warm });
 
   const { runResiSync } = require('../api/_lib/resiSync');
   const mode = fullDue ? 'lengkap' : 'cepat';
@@ -95,9 +118,11 @@ async function jobResi() {
   }
 
   const { changes, ...summary } = results;
-  // Banyak gagal sekaligus = kemungkinan SPX lagi membatasi; jangan ditembak terus tiap menit.
-  if (summary.failed >= 10 && summary.failed > summary.checked) writeState({ blockedUntil: Date.now() + BACKOFF_MIN * 60000 });
-  log({ job: 'resi', mode, ...summary, changed: (changes || []).map((c) => `${c.no_resi}:${c.status}`) });
+  // Banyak permintaan ditolak sekaligus = kemungkinan kurir lagi membatasi; jangan ditembak terus tiap
+  // menit. Cuma dinilai di mode cepat (di mode lengkap, gagal bisa dari BinderByte yang saldonya habis).
+  const blocked = Object.entries(summary.failure_reasons || {}).reduce((n, [msg, c]) => n + (BLOCKED_RE.test(msg) ? c : 0), 0);
+  if (!fullDue && blocked >= 10 && blocked > summary.checked) writeState({ blockedUntil: Date.now() + BACKOFF_MIN * 60000 });
+  log({ job: 'resi', mode, ...summary, warm, changed: (changes || []).map((c) => `${c.no_resi}:${c.status}`) });
 }
 
 async function jobCleanup() {

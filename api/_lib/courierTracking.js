@@ -21,6 +21,8 @@ function isBinderByteAvailable() {
 // opsi pengiriman lain yang belum kecover.
 const COURIER_KEYWORD_MAP = [
   { keywords: ['shopee', 'spx'], code: 'spx' },
+  // J&T Cargo itu perusahaan & sistem resi yang BEDA dari J&T Express -> harus dicek sebelum "jnt".
+  { keywords: ['j&t cargo', 'j & t cargo', 'jnt cargo', 'jt cargo'], code: 'jnt_cargo' },
   { keywords: ['jnt', 'j&t', 'j & t'], code: 'jnt' },
   { keywords: ['jne'], code: 'jne' },
   { keywords: ['sicepat'], code: 'sicepat' },
@@ -180,6 +182,7 @@ function mapToInternalStatus(rawStatus, historyList, rawDesc) {
 const COURIER_TRACKING_PAGES = {
   spx: { name: 'Shopee Xpress', buildUrl: (resi) => `https://spx.co.id/track?${encodeURIComponent(resi)}`, deepLink: true },
   jnt: { name: 'J&T Express', buildUrl: () => 'https://www.jet.co.id/track', deepLink: false },
+  jnt_cargo: { name: 'J&T Cargo', buildUrl: () => 'https://www.jtcargo.id/', deepLink: false },
   jne: { name: 'JNE', buildUrl: () => 'https://www.jne.co.id/id/tracking/trace', deepLink: false },
   sicepat: { name: 'SiCepat', buildUrl: () => 'https://www.sicepat.com/checkAwb', deepLink: false },
   anteraja: { name: 'AnterAja', buildUrl: () => 'https://anteraja.id/tracking', deepLink: false },
@@ -428,10 +431,102 @@ async function trackSpxLegacy(noResi, opts = {}) {
 // internalStatus, history, source }.
 const FREE_PROVIDERS = [
   { name: 'spx-direct', couriers: ['spx'], enabled: () => process.env.SPX_DIRECT_DISABLE !== '1', track: trackSpxDirect },
+  { name: 'jtcargo-direct', couriers: ['jnt_cargo'], enabled: () => process.env.JTCARGO_DIRECT_DISABLE !== '1', track: trackJtCargoDirect },
 ];
+
+// Pola teks "Opsi Pengiriman" (buat filter ILIKE di database) yang kurirnya punya jalur cek GRATIS.
+// "%t cargo%" = J&T Cargo / JT Cargo / JNT Cargo (sengaja tanpa "&" biar aman di filter PostgREST).
+// Kalau menambah provider gratis baru di atas, tambahkan juga polanya di sini.
+const FREE_COURIER_ILIKE = ['%spx%', '%shopee%', '%t cargo%'];
 
 function freeProvidersFor(courierCode) {
   return FREE_PROVIDERS.filter((p) => p.couriers.includes(courierCode) && p.enabled());
+}
+
+// ---------- J&T Cargo langsung ke endpoint publik jtcargo ----------
+// Halaman lacak jtcargo.id memanggil endpoint JSON ini tanpa login / verifikasi. Gratis, jadi
+// J&T Cargo ikut dicek tiap menit seperti SPX. Teks dari endpoint-nya berbahasa Mandarin, jadi
+// status dibaca dari KODE angka (code / change), lalu ditulis ulang dalam bahasa Indonesia.
+//   code 10 = dijemput kurir, 50 = berangkat dari gudang, 90/92 = tiba di gudang/outlet,
+//   94 = sedang diantar, 100 = diterima.   change 201 = sudah dijemput ... 205 = sudah diterima.
+// Data pribadi (nama & nomor HP penerima/kurir) dari respons TIDAK disimpan.
+const JTCARGO_TRACKING_URL = process.env.JTCARGO_TRACKING_URL || 'https://office.jtcargo.co.id/official/waybill/trackingCustomerByWaybillNo';
+
+function jtCargoDesc(ev) {
+  const where = [ev.scanNetworkName, ev.scanNetworkCity].map((v) => String(v || '').trim()).filter(Boolean).join(', ');
+  const at = where ? ` (${where})` : '';
+  switch (Number(ev.code)) {
+    case 10: return `Paket sudah dijemput kurir J&T Cargo${at}`;
+    case 50: return `Paket berangkat dari gudang${at}`;
+    case 90: return `Paket tiba di gudang transit${at}`;
+    case 92: return `Paket tiba di outlet tujuan${at}`;
+    case 94: return `Paket sedang diantar kurir ke alamat penerima${at}`;
+    case 100: return `Paket sudah diterima${at}`;
+    default: return `Paket diproses J&T Cargo${at}`;
+  }
+}
+
+function parseJtCargoResponse(json) {
+  const first = json && Array.isArray(json.data) ? json.data[0] : null;
+  const details = first && Array.isArray(first.details) ? first.details : [];
+  const events = details
+    .map((d) => ({ ...d, ts: Date.parse(String(d.scanTime || '').replace(' ', 'T') + '+07:00') || 0 }))
+    .sort((a, b) => b.ts - a.ts); // terbaru di index 0
+  if (!events.length) {
+    // Resi sudah dibuat tapi belum pernah di-scan J&T Cargo = belum dijemput. Bukan error.
+    return { rawStatus: 'BELUM ADA RIWAYAT', statusText: 'Belum ada riwayat di J&T Cargo (menunggu dijemput kurir)', internalStatus: null, history: [] };
+  }
+  const latest = events[0];
+  const returned = /退/.test(String(latest.scanTypeName || '') + String(latest.status || '')); // paket retur
+  let internalStatus = 'dikirim'; // ada scan apa pun = paket sudah di tangan J&T Cargo
+  if (!returned && (Number(latest.code) === 100 || Number(latest.change) === 205)) internalStatus = 'diterima';
+  return {
+    rawStatus: `JTCARGO-${latest.code}`,
+    statusText: jtCargoDesc(latest),
+    internalStatus,
+    history: events.map((e) => ({ date: String(e.scanTime || '').slice(0, 16), desc: jtCargoDesc(e), location: String(e.scanNetworkCity || '').trim() })),
+  };
+}
+
+async function trackJtCargoDirect(noResi, opts = {}) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), Number(opts.timeoutMs) || 10000);
+  let res;
+  try {
+    res = await fetch(JTCARGO_TRACKING_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/plain, */*',
+        langType: 'ID',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36',
+        Origin: 'https://www.jtcargo.id',
+        Referer: 'https://www.jtcargo.id/',
+      },
+      body: JSON.stringify({ waybillNo: noResi, searchWaybillOrCustomerOrderId: '1' }),
+      signal: ctrl.signal,
+    });
+  } catch (e) {
+    const err = new Error('Gagal menghubungi J&T Cargo: ' + (e && e.name === 'AbortError' ? 'timeout' : e.message));
+    err.userMessage = 'Gagal menghubungi J&T Cargo. Cek koneksi lalu coba lagi.';
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+  const rawText = await res.text();
+  let json;
+  try { json = JSON.parse(rawText); } catch (e) {
+    const err = new Error(`J&T Cargo mengembalikan respons non-JSON (HTTP ${res.status}): ${rawText.slice(0, 160).replace(/\s+/g, ' ').trim()}`);
+    err.userMessage = `Gagal membaca respons J&T Cargo (HTTP ${res.status}). Coba lagi nanti.`;
+    throw err;
+  }
+  if (!res.ok || Number(json.code) !== 1) {
+    const err = new Error(`J&T Cargo error (HTTP ${res.status}, code ${json.code})`);
+    err.userMessage = 'Gagal cek resi di J&T Cargo. Coba lagi nanti.';
+    throw err;
+  }
+  const parsed = parseJtCargoResponse(json);
+  return { courierCode: 'jnt_cargo', ...parsed, history: parsed.history.slice(0, 10), source: 'jtcargo-direct' };
 }
 
 // Lempar Error dengan .userMessage buat pesan yang aman ditampilkan ke user.
@@ -562,4 +657,7 @@ function isFreeDirectCourier(opsiPengiriman) {
   return freeProvidersFor(detectCourierCode(opsiPengiriman)).length > 0;
 }
 
-module.exports = { trackResi, detectCourierCode, buildTrackingLink, isInstantCourier, isFreeDirectCourier, isBinderByteAvailable, parseSpxResponse, parseSpxOrderInfo, trackSpxDirect };
+module.exports = {
+  trackResi, detectCourierCode, buildTrackingLink, isInstantCourier, isFreeDirectCourier, isBinderByteAvailable,
+  parseSpxResponse, parseSpxOrderInfo, trackSpxDirect, parseJtCargoResponse, trackJtCargoDirect, FREE_COURIER_ILIKE,
+};
