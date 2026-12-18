@@ -961,8 +961,21 @@ async function doImport() {
   formData.append('file', fileInput.files[0]);
   if (timpa) formData.append('timpa', '1');
   resultEl.innerHTML = '<div class="empty-state">Mengimport...</div>';
+  const file = fileInput.files[0];
+  const t0 = Date.now();
   try {
-    const data = await api('/import', { method: 'POST', body: formData });
+    // Import aman diulang (pesanan yang sama hanya diperbarui, tidak dobel), jadi kalau koneksi
+    // putus / server sibuk sebentar, dicoba ulang SEKALI otomatis sebelum menampilkan error.
+    let data;
+    try {
+      data = await api('/import', { method: 'POST', body: formData });
+    } catch (e1) {
+      if (!e1.transient) throw e1;
+      reportImportProblem('dicoba-ulang', e1, file, 1, Date.now() - t0);
+      resultEl.innerHTML = '<div class="empty-state">Koneksi terputus, mencoba lagi...</div>';
+      await new Promise((r) => setTimeout(r, 1500));
+      data = await api('/import', { method: 'POST', body: formData });
+    }
     const uniqueInfo = data.total_pesanan_unik ? `, ${data.total_pesanan_unik} pesanan unik` : '';
     const diperbaruiCount = data.pesanan_duplikat - (data.ditolak_sudah_diproses || 0);
     const duplikatInfo = data.pesanan_duplikat
@@ -998,7 +1011,25 @@ async function doImport() {
     invalidateShippingSummaryCache();
   } catch (e) {
     resultEl.innerHTML = `<div class="result-box result-danger"><div class="icon">${statusIcon('warn')}</div><div class="msg">${e.message}</div></div>`;
+    reportImportProblem('gagal', e, file, 2, Date.now() - t0);
   }
+}
+
+// Kirim error import yang tampil di layar ke log server (best effort, tidak pernah mengganggu user).
+function reportImportProblem(kind, err, file, attempt, ms) {
+  try {
+    api('/import/client-log', {
+      method: 'POST',
+      body: JSON.stringify({
+        kind, attempt, ms,
+        message: String((err && err.message) || err || ''),
+        status: err && err.status,
+        kb: file ? Math.round(file.size / 1024) : null,
+        file: file ? file.name : '',
+        online: typeof navigator !== 'undefined' ? navigator.onLine : undefined,
+      }),
+    }).catch(() => {});
+  } catch (e) { /* abaikan */ }
 }
 
 // ---------- Import Advance Fulfilment (PDF batch resi) ----------

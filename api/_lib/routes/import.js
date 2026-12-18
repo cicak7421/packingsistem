@@ -422,7 +422,29 @@ async function persistOrders(toUpsert, finalizeRow, opts = {}) {
   return { inserted, baru, duplikat, ditolak: ditolakSudahDiproses, diubahSudahDiproses };
 }
 
+// Satu baris log per import (kelihatan di hPanel > Log runtime) supaya kalau ada yang bilang
+// "import gagal", bisa dicek apa yang sebenarnya terjadi di server. Tanpa data pembeli.
+function logImport(req, startedAt, info) {
+  const f = req.file || {};
+  console.log('[import] ' + JSON.stringify({
+    user: req.user && req.user.username,
+    file: String(f.originalname || '').slice(0, 80),
+    kb: f.size ? Math.round(f.size / 1024) : 0,
+    ms: Date.now() - startedAt,
+    ...info,
+  }));
+}
+
 router.post('/', requireAuth, requireRole('admin', 'cs'), upload.single('file'), async (req, res) => {
+  const startedAt = Date.now();
+  const origJson = res.json.bind(res);
+  res.json = (body) => {
+    const b = body || {};
+    logImport(req, startedAt, b.error
+      ? { status: res.statusCode, error: String(b.error).slice(0, 160) }
+      : { status: res.statusCode, rows: b.total_rows, unik: b.total_pesanan_unik, baru: b.pesanan_baru, duplikat: b.pesanan_duplikat, ditolak: b.ditolak_sudah_diproses, timpa: b.timpa });
+    return origJson(body);
+  };
   if (!req.file) return res.status(400).json({ error: 'File tidak ditemukan' });
 
   // Mode "timpa" (overwrite pesanan lama, termasuk yang sudah packing/dikirim) KHUSUS admin --
@@ -731,6 +753,24 @@ router.post('/manual', requireAuth, requireRole('admin', 'cs'), async (req, res)
   }
 
   res.json({ ok: true, no_pesanan: noPesanan, is_duplicate: !!existing });
+});
+
+// Error import yang tampil di layar pengguna dikirim ke sini, lalu dicatat di log server. Gunanya:
+// error yang tidak pernah sampai ke server (koneksi putus, timeout di browser) tetap ketahuan.
+router.post('/client-log', requireAuth, requireRole('admin', 'cs'), (req, res) => {
+  const b = req.body || {};
+  console.warn('[import-client] ' + JSON.stringify({
+    user: req.user && req.user.username,
+    jenis: String(b.kind || '').slice(0, 40),
+    pesan: String(b.message || '').slice(0, 300),
+    status: Number(b.status) || null,
+    percobaan: Number(b.attempt) || null,
+    ms: Number(b.ms) || null,
+    kb: Number(b.kb) || null,
+    file: String(b.file || '').slice(0, 80),
+    online: b.online === undefined ? null : !!b.online,
+  }));
+  res.json({ ok: true });
 });
 
 module.exports = router;
