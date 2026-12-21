@@ -113,6 +113,18 @@
     <div class="card">
       <div class="card-title">Advance Fulfilment <span class="hint">PDF batch resi</span></div>
       <p class="card-desc">Satu halaman PDF berisi satu resi. Data pesanan dibaca dari resi dan langsung disimpan. Harga diisi "-" karena tidak ada di resi.</p>
+      <label for="afToko">Toko <span class="hint">Wajib dipilih kalau nama pengirim tidak tercetak di resi</span></label>
+      <select id="afToko">
+        <option value="">Baca dari resi (nama pengirim)</option>
+        <option value="Bagusbag Jakarta">BagusBag Jakarta</option>
+        <option value="Ceria Bag Indonesia">Ceria Bag Indonesia</option>
+        <option value="Laris Bag Jakarta">LarisBag Jakarta</option>
+        <option value="Oke Oke Bag">OkeOkeBag</option>
+        <option value="Cantik bag Indonesia">Cantik Bag Indonesia</option>
+        <option value="Lovita Bag">Lovita Bag</option>
+        <option value="Lunettebag">Lunettebag</option>
+        <option value="Velora Bag">Velora Bag</option>
+      </select>
       <label for="afFileInput">File batch resi <span class="hint">.pdf</span></label>
       <input type="file" id="afFileInput" accept=".pdf,application/pdf">
       <button class="btn" id="afReadBtn" onclick="afReadPdf()">Import Sekarang</button>
@@ -754,8 +766,8 @@
   <div class="modal-box" id="orderDetailBox"></div>
 </div>
 
-<script src="js/afParser.js?v=b03e8f03"></script>
-<script src="js/dashboard.js?v=033d78c1"></script>
+<script src="js/afParser.js?v=137a0c9f"></script>
+<script src="js/dashboard.js?v=3a072b28"></script>
 <script src="js/todo.js?v=ed770846"></script>
 <script src="js/retur.js?v=acf1b0fb"></script>
 <script src="js/liveSync.js?v=8124f4f4"></script>

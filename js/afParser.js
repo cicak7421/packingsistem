@@ -218,7 +218,18 @@
           .forEach((it) => {
             if (it.x < idxLimit) return; // kolom nomor urut
             const key = columnOf(it.x);
-            if (key && cell[key]) cell[key].push(it.str.trim());
+            if (!key || !cell[key]) return;
+            const str = it.str.trim();
+            // Kode SKU tidak pernah mengandung spasi. Kalau satu potongan teks di kolom SKU berisi
+            // spasi, itu teks SKU yang menyambung sampai kolom Variasi (misal "PKT50-SP35L SP35,L"):
+            // kata pertama = SKU, sisanya dipindah ke Variasi.
+            if (key === 'sku' && /\s/.test(str)) {
+              const [first, ...rest] = str.split(/\s+/);
+              cell.sku.push(first);
+              if (rest.length) cell.variasi.push(rest.join(' '));
+              return;
+            }
+            cell[key].push(str);
           });
         const sku = cleanToken(cell.sku.join(''));
         if (!sku) continue;

@@ -40,6 +40,12 @@ const COLUMN_MAP = {
 const STORE_MAP = {
   'plsfmgshop': { toko: 'Bagusbag Jakarta', platform: 'tiktok' },
   'bagusbag.jakarta': { toko: 'Bagusbag Jakarta', platform: 'shopee' },
+  // Username toko Shopee yang tercetak sebagai "Pengirim" di resi Advance Fulfilment.
+  'bagusbagjakarta': { toko: 'Bagusbag Jakarta', platform: 'shopee' },
+  'ceriabagindonesia': { toko: 'Ceria Bag Indonesia', platform: 'shopee' },
+  'okeokebag': { toko: 'Oke Oke Bag', platform: 'shopee' },
+  'cantikbagindonesia': { toko: 'Cantik bag Indonesia', platform: 'shopee' },
+  'larisbagjakarta': { toko: 'Laris Bag Jakarta', platform: 'shopee' },
 };
 
 // Terapin normalisasi: kalau nama toko mentah dari file ketemu di STORE_MAP, dipakai

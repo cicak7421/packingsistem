@@ -1065,6 +1065,22 @@ function afReset() {
   afNotesHtml = '';
   document.getElementById('afResult').innerHTML = '';
   document.getElementById('afFileInput').value = '';
+  document.getElementById('afToko').value = '';
+}
+
+// Toko yang dipilih di kartu Advance Fulfilment ('' = baca nama pengirim dari resi).
+// Kalau dipilih, SEMUA pesanan di PDF itu masuk ke toko tersebut, menimpa nama pengirim di resi.
+function afSelectedToko() {
+  const el = document.getElementById('afToko');
+  return el ? el.value.trim() : '';
+}
+function afApplyToko(parsed, toko) {
+  if (!toko) return parsed;
+  return {
+    ...parsed,
+    orders: parsed.orders.map((o) => ({ ...o, pengirim: toko })),
+    peringatan: parsed.peringatan.filter((w) => !/Pengirim tidak terbaca/i.test(w)),
+  };
 }
 
 function afSkuChips(items) {
@@ -1159,8 +1175,15 @@ async function afReadPdf() {
     const parsed = await AdvanceFulfilmentParser.parsePdfDocument(pdfDoc, (p, total) => {
       resultEl.innerHTML = `<div class="empty-state">Membaca halaman ${p} dari ${total}...</div>`;
     });
-    afParsed = parsed;
-    afNotesHtml = afNotes(parsed);
+    const toko = afSelectedToko();
+    const tanpaPengirim = parsed.orders.filter((o) => !String(o.pengirim || '').trim()).length;
+    if (!toko && tanpaPengirim > 0) {
+      resultEl.innerHTML = `<div class="result-box result-danger"><div class="icon">${statusIcon('warn')}</div><div class="msg">Nama toko tidak tercetak di ${tanpaPengirim} dari ${parsed.orders.length} resi</div><div class="sub">Pilih tokonya di kolom Toko, lalu klik Import Sekarang lagi. Belum ada yang disimpan.</div></div>`;
+      document.getElementById('afToko').focus();
+      return;
+    }
+    afParsed = afApplyToko(parsed, toko);
+    afNotesHtml = afNotes(afParsed);
     if (!parsed.orders.length) {
       afRenderPreview(parsed); // gak ada resi terbaca -> tampilkan pesan + catatan
     } else {
