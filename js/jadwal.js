@@ -91,6 +91,7 @@
         </div>
         <div id="jdBody"><div class="empty-state">Memuat tugas...</div></div>
       </div>`;
+    ['jdFrom', 'jdTo'].forEach((id) => attachPicker($(id))); // js/picker.js
     let timer;
     $('jdSearch').addEventListener('input', (e) => { clearTimeout(timer); timer = setTimeout(() => { state.q = e.target.value.trim().toLowerCase(); render(); }, 200); });
     [['jdOrang', 'orang'], ['jdStatus', 'status'], ['jdKategori', 'kategori']].forEach(([id, k]) => $(id).addEventListener('change', (e) => { state[k] = e.target.value; render(); }));
@@ -608,10 +609,11 @@
       <div class="modal-header"><div><div class="modal-title" id="jdxTitle">Export To-Do ke Excel</div><div class="modal-subtitle">Isinya tugas yang dijadwalkan atau diselesaikan di rentang tanggal ini.</div></div><button type="button" class="modal-close" data-x="close" aria-label="Tutup">&times;</button></div>
       <label for="jdxOrang">Orang</label><select id="jdxOrang"><option value="">Semua orang</option>${state.people.map((p) => `<option value="${esc(p)}">${esc(p)}</option>`).join('')}<option value="-">Belum ditentukan</option></select>
       <label>Tanggal</label><div class="jd-presets">${Object.entries(presets).map(([k, [l]]) => `<button type="button" class="btn-outline btn-sm" data-x="preset" data-v="${k}">${l}</button>`).join('')}</div>
-      <div class="jd-custom"><input type="date" id="jdxFrom" aria-label="Dari tanggal" value="${presets.bulan[1]}"><span class="hint">sampai</span><input type="date" id="jdxTo" aria-label="Sampai tanggal" value="${presets.bulan[2]}"></div>
+      <div class="jd-custom"><input type="date" id="jdxFrom" data-required="1" aria-label="Dari tanggal" value="${presets.bulan[1]}"><span class="hint">sampai</span><input type="date" id="jdxTo" data-required="1" data-min="#jdxFrom" aria-label="Sampai tanggal" value="${presets.bulan[2]}"></div>
       <div class="error-msg" id="jdxMsg" style="display:none; margin-top:14px;" role="alert"></div>
       <div class="modal-actions"><button type="button" class="btn-outline" data-x="close">Batal</button><button type="button" class="btn" id="jdxGo" data-x="go">Download Excel</button></div></div>`;
     document.body.appendChild(el);
+    ['jdxFrom', 'jdxTo'].forEach((id) => attachPicker($(id)));
     $('jdxOrang').value = state.orang;
     $('jdxOrang').focus();
     const close = () => { el.remove(); if (back && back.isConnected) back.focus({ preventScroll: true }); };
@@ -667,9 +669,9 @@
       <label for="jdfJudul">Tugas *</label><input id="jdfJudul" type="text" maxlength="200" placeholder="Contoh: Upload 10 produk baru ke Shopee" value="${esc(v.judul)}">
       <div class="jd-form-grid">
         <div><label for="jdfOrang">Dikerjakan oleh</label><input id="jdfOrang" type="text" maxlength="60" list="jdfPeople" autocomplete="off" placeholder="Pilih atau ketik nama" value="${esc(state.all ? v.orang : state.me)}"${state.all ? '' : ' disabled'}><datalist id="jdfPeople">${state.people.map((p) => `<option value="${esc(p)}">`).join('')}</datalist></div>
-        <div><label for="jdfTanggal">Tanggal mulai *</label><input id="jdfTanggal" type="date" value="${esc(v.tanggal)}"></div>
+        <div><label for="jdfTanggal">Tanggal mulai *</label><input id="jdfTanggal" type="date" data-required="1" value="${esc(v.tanggal)}"></div>
         <div><label for="jdfJam">Jam mulai <span class="hint">Opsional</span></label><input id="jdfJam" type="time" value="${esc(v.jam || '')}"></div>
-        <div class="jd-span2"><label for="jdfDeadline">Deadline <span class="hint">Diingatkan tiap 2 jam mulai 24 jam sebelumnya</span></label><input id="jdfDeadline" type="datetime-local" value="${esc(v.deadline ? local(v.deadline) : v.id ? '' : defaultDeadline(v.tanggal))}"></div>
+        <div class="jd-span2"><label for="jdfDeadline">Deadline <span class="hint">Diingatkan tiap 2 jam mulai 24 jam sebelumnya</span></label><input id="jdfDeadline" type="datetime-local" data-min="#jdfTanggal" value="${esc(v.deadline ? local(v.deadline) : v.id ? '' : defaultDeadline(v.tanggal))}"></div>
         <div><label for="jdfKategori">Kategori</label><select id="jdfKategori">${state.kategoriList.map((k) => `<option${k === v.kategori ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select></div>
         <div><label for="jdfPrioritas">Prioritas</label><select id="jdfPrioritas">${options(PRIO, v.prioritas)}</select></div>
         <div><label for="jdfUlang">Ulangi</label><select id="jdfUlang">${options(ULANG, v.ulang)}</select></div>
@@ -684,6 +686,7 @@
       <div class="modal-sticky-actions"><div class="modal-actions"><button type="button" class="btn-outline" data-f="close">Batal</button><button type="button" class="btn" id="jdfSave" data-f="save">Simpan Tugas</button></div></div>
     </div>`;
     document.body.appendChild(overlay);
+    ['jdfTanggal', 'jdfJam', 'jdfDeadline'].forEach((id) => attachPicker($(id)));
     drawFiles();
     overlay.addEventListener('input', () => { form.dirty = true; });
     // Tanggal mulai diganti: deadline ikut kalau belum diubah sendiri, atau kalau jadi lebih awal dari tanggal mulai.
@@ -729,6 +732,7 @@
     if (!overlay || (form.busy && force !== true)) return;
     if (force !== true && form.dirty && !confirm('Tutup tanpa menyimpan? Isian tugas ini akan hilang.')) return;
     form.fresh.forEach((f) => f.url && URL.revokeObjectURL(f.url));
+    closePicker();
     overlay.remove(); overlay = null; form = null;
   }
   function drawFiles() {

@@ -703,6 +703,60 @@ td.empty-state { font-weight: 400 !important; }
 .cmdk-foot { display: flex; gap: 16px; padding: 9px 16px; border-top: 1px solid var(--border); background: var(--card-2); font-size: 11.5px; color: var(--muted); }
 .cmdk-foot span { display: inline-flex; align-items: center; gap: 4px; }
 
+/* Pemilih tanggal & jam (js/picker.js) */
+.dtp-field { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: 38px; margin-bottom: 12px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--input-bg); color: var(--text); font: 400 14px var(--font); text-align: left; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.dtp-field:hover { border-color: var(--muted-soft); }
+.dtp-field:focus-visible, .dtp-field[aria-expanded="true"] { outline: none; border-color: var(--primary); border-radius: var(--radius-sm); box-shadow: 0 0 0 3px var(--primary-ring); }
+.dtp-field span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dtp-field.is-empty span { color: var(--muted-soft); }
+.dtp-field svg { flex-shrink: 0; width: 16px; height: 16px; color: var(--muted); }
+.dtp { position: fixed; z-index: 1150; border: 1px solid var(--border); border-radius: 14px; background: var(--card); box-shadow: var(--shadow-lg); animation: popIn .16s var(--ease); }
+.dtp-body { display: flex; }
+.dtp-cal { width: 292px; padding: 14px; }
+.dtp-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.dtp-head b { font-size: 14px; }
+.dtp-head button { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted); cursor: pointer; }
+.dtp-head button:hover { background: var(--bg-sunk); color: var(--text); }
+.dtp-head svg { width: 17px; height: 17px; }
+.dtp-grid { display: grid; grid-template-columns: repeat(7, 1fr); justify-items: center; row-gap: 2px; }
+.dtp-grid span { padding-bottom: 6px; color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.dtp-grid button { width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text); font: 500 13px var(--font); cursor: pointer; }
+.dtp-grid button:hover:not(:disabled) { background: var(--primary-soft); }
+.dtp-grid button.is-out { color: var(--muted-soft); }
+.dtp-grid button.is-today { box-shadow: inset 0 0 0 1.5px var(--primary); font-weight: 700; }
+.dtp-grid button.is-on, .dtp-grid button.is-on:hover { background: var(--primary-solid); color: #fff; font-weight: 700; }
+.dtp-grid button:disabled { opacity: .35; cursor: not-allowed; }
+.dtp-grid button:focus-visible { border-radius: 50%; }
+.dtp-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.dtp-quick button { flex: 1 1 auto; min-height: 30px; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--text); font: 600 12px var(--font); white-space: nowrap; cursor: pointer; }
+.dtp-quick button:hover { border-color: var(--primary); }
+.dtp-quick button.is-on { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
+.dtp-time { width: 172px; padding: 14px; }
+.dtp-cal + .dtp-time { border-left: 1px solid var(--border); }
+.dtp-time-head { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 8px; color: var(--muted); font-size: 12px; font-weight: 600; text-align: center; }
+.dtp-wheels { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+/* Pita penanda angka terpilih: selalu di baris tengah. */
+.dtp-wheels::before { content: ""; position: absolute; top: 72px; right: 0; left: 0; height: 36px; border-radius: var(--radius-sm); background: var(--primary-soft); }
+.dtp-wheels::after { content: ":"; position: absolute; top: 72px; right: 0; left: 0; color: var(--primary); font-weight: 700; line-height: 34px; text-align: center; pointer-events: none; }
+.dtp-wheel { position: relative; height: 180px; padding: 72px 0; overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: y mandatory; scrollbar-width: none; border-radius: var(--radius-sm); -webkit-mask-image: linear-gradient(transparent, #000 35%, #000 65%, transparent); mask-image: linear-gradient(transparent, #000 35%, #000 65%, transparent); }
+.dtp-wheel::-webkit-scrollbar { display: none; }
+.dtp-wheel button { display: block; width: 100%; height: 36px; padding: 0; border: 0; background: transparent; color: var(--muted); font: 500 15px var(--font); scroll-snap-align: center; cursor: pointer; }
+.dtp-wheel button:hover { color: var(--text); }
+.dtp-wheel button.on { color: var(--primary); font-size: 18px; font-weight: 700; }
+.dtp-time .dtp-quick { display: grid; grid-template-columns: 1fr 1fr; }
+.dtp-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--border); }
+.dtp-shade { position: fixed; inset: 0; z-index: 1140; background: var(--scrim); animation: fadeIn .15s ease-out; }
+.dtp.is-sheet { right: 0; bottom: 0; left: 0; max-height: 92vh; overflow-y: auto; border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); animation: sheetUp .22s var(--ease); }
+.dtp.is-sheet .dtp-body { flex-direction: column; }
+.dtp.is-sheet .dtp-cal, .dtp.is-sheet .dtp-time { width: 100%; }
+.dtp.is-sheet .dtp-cal + .dtp-time { padding-top: 12px; border-top: 1px solid var(--border); border-left: 0; }
+.dtp.is-sheet .dtp-grid button { width: 38px; height: 38px; }
+.dtp.is-sheet .dtp-time .dtp-quick { grid-template-columns: repeat(4, 1fr); }
+.dtp.is-sheet .dtp-foot { position: sticky; bottom: 0; background: var(--card); }
+.dtp.is-sheet .dtp-foot .btn { flex: 1; min-height: 40px; }
+.dtp.is-sheet.dtp-datetime .dtp-wheel { height: 108px; padding: 36px 0; }
+.dtp.is-sheet.dtp-datetime .dtp-wheels::before, .dtp.is-sheet.dtp-datetime .dtp-wheels::after { top: 36px; }
+
 /* Kalender rentang tanggal */
 .cal-popup-wrap { position: relative; display: block; }
 .perf-toolbar .cal-popup-wrap { display: inline-block; }
@@ -1059,7 +1113,7 @@ html[data-theme="dark"] .todo-check input:checked + .todo-check-box { color: #06
 .jd-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
 .jd-filters select { width: auto; min-width: 150px; margin: 0; }
 .jd-custom { display: inline-flex; align-items: center; gap: 8px; }
-.jd-custom input { width: auto; margin: 0; }
+.jd-custom .dtp-field { width: auto; min-width: 170px; margin: 0; }
 .jd-group + .jd-group { margin-top: 22px; }
 .jd-group-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
 .jd-group-head h2, .jd-cal-head h2 { margin: 0; font-size: 14.5px; font-weight: 700; }
@@ -1225,8 +1279,9 @@ html[data-theme="dark"] #panel-jadwal { --st-belum: #4a556d; --st-proses: #5f7cf
   .jd-bar .search-input { flex: 1 1 100%; }
   .jd-filters select { flex: 1 1 calc(50% - 4px); min-width: 0; }
   .jd-head { flex-direction: column; gap: 0; margin-bottom: 16px; }
-  .jd-custom { flex: 1 1 100%; }
-  .jd-custom input { flex: 1; min-width: 0; }
+  .jd-custom { flex: 1 1 100%; width: 100%; min-width: 0; }
+  .jd-custom .dtp-field { flex: 1 1 0; min-width: 0; padding: 0 8px; font-size: 13px; }
+  .jd-custom .dtp-field svg { display: none; }
   .jd-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .jd-day { min-height: 52px; align-items: center; padding: 4px 2px; }
   .jd-pill, .jd-more { display: none; }
