@@ -96,6 +96,12 @@ Tab terpisah dari Import Pesanan biasa. Admin upload file export marketplace yan
 
 Tabel "Pesanan Sudah Dikirim" di Dashboard nampilin semua pesanan berstatus resi `dikirim`, urut dari yang paling baru ditandai. Begitu status resi jadi `dikirim` (dari mana pun sumbernya: import Kirim Pesanan, update manual, atau auto-tracking kurir), `status_packing` ikut otomatis ditandai `sudah_packing` — soalnya kalau sudah dikirim ya pasti sudah kelar packing, meski belum pernah discan lewat menu Scan Packing. Bedanya: kolom "Di-packing Oleh" bakal tampil **N/A** buat pesanan yang statusnya kelar packing lewat cara ini (bukan discan beneran).
 
+### To-Do List (khusus admin)
+
+Jadwal kerja tim (kerjaan umum, tidak terkait pesanan). Route: `api/_lib/routes/jadwal.js`, tampilan: `js/jadwal.js`, tabel: `migration-jadwal-admin.sql`. Role admin dicek ulang ke database di setiap request.
+
+Lampiran (maks 25 MB per file) disimpan di disk Hostinger, folder `~/packingsistem-files/todo`: di luar folder aplikasi supaya tidak terhapus saat deploy, dan di luar folder web supaya tidak punya alamat publik. Lokasinya bisa diganti lewat env `TASK_FILES_DIR`. **Jangan hapus folder ini di File Manager**, dan ikut salin kalau pindah hosting.
+
 ## Hosting: Hostinger (sejak 16 Des 2026)
 
 Website sekarang jalan di **Hostinger** (Web App Node.js) dengan domain **packingsistem.my.id**. Alamat lama `packingsistem.vercel.app` hanya mengalihkan ke domain baru (lihat `redirects` di `vercel.json`). Database tetap Supabase, jadi tidak ada data yang dipindah.
