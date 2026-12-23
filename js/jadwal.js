@@ -33,7 +33,7 @@
 
   const state = {
     view: 'daftar', status: 'aktif', periode: 'semua', from: '', to: '', orang: '', kategori: '', q: '', // view: daftar | orang | kalender
-    month: now().slice(0, 7), day: now(), today: now(), tasks: [], people: [], kategoriList: [], open: new Set(), ready: true, loaded: false, seq: 0, prog: 'minggu',
+    month: now().slice(0, 7), day: now(), today: now(), tasks: [], people: [], kategoriList: [], open: new Set(), ready: true, loaded: false, seq: 0, prog: 'minggu', all: false, me: '', // all = boleh melihat tugas semua orang (ditentukan server)
   };
   const STATUS = { belum: 'Penugasan', proses: 'Pengerjaan', cek: 'Pengecekan', selesai: 'Selesai' };
   const STAGES = Object.keys(STATUS);
@@ -46,8 +46,8 @@
     panel.innerHTML = `
       <div class="jd-head">
         <div><h1 class="page-title">To-Do List</h1>
-        <p class="page-subtitle">Jadwal kerja tim per tanggal dan per orang. Hanya admin yang bisa membuka halaman ini.</p></div>
-        <button type="button" class="btn" data-act="new">Tambah Tugas</button>
+        <p class="page-subtitle" id="jdSub"></p></div>
+        <div class="jd-head-btns"><button type="button" class="btn-outline" data-act="export" id="jdExport" style="display:none;">Export Excel</button><button type="button" class="btn" data-act="new">Tambah Tugas</button></div>
       </div>
       <div id="jdNotice"></div>
       <div class="stat-row stat-row-4">
@@ -120,7 +120,8 @@
     try {
       const d = await api('/jadwal?' + p);
       if (seq !== state.seq) return;
-      Object.assign(state, { tasks: d.tasks || [], people: d.people || [], kategoriList: d.kategori || [], today: d.today || now(), ready: d.ready !== false, loaded: true });
+      Object.assign(state, { tasks: d.tasks || [], people: d.people || [], kategoriList: d.kategori || [], today: d.today || now(), ready: d.ready !== false, all: d.all === true, me: d.me || '', loaded: true });
+      if (!state.all) { state.orang = ''; if (state.view === 'orang') state.view = 'daftar'; }
       $('jdNotice').innerHTML = state.ready ? '' : `<div class="notice"><span><b>To-do list belum aktif.</b> ${esc(d.message)}</span></div>`;
       render();
     } catch (e) {
@@ -202,6 +203,10 @@
       if (typeof setNavBadge === 'function') setNavBadge('jadwal', late + todayCount);
     }
     const cal = state.view === 'kalender';
+    if (state.loaded) $('jdSub').textContent = state.all ? 'Jadwal kerja tim per tanggal dan per orang. Akun kamu bisa melihat tugas semua orang.' : 'Jadwal kerja kamu. Di sini hanya ada tugas milikmu sendiri.';
+    panel.querySelector('#jdView [data-v="orang"]').style.display = state.all ? '' : 'none';
+    $('jdOrang').style.display = state.all ? '' : 'none';
+    $('jdExport').style.display = state.all && state.ready ? '' : 'none';
     fill($('jdOrang'), '<option value="">Semua orang</option><option value="-">Belum ditentukan</option>', state.people, state.orang);
     fill($('jdKategori'), '<option value="">Semua kategori</option>', state.kategoriList, state.kategori);
     $('jdStatus').value = state.status;
@@ -273,16 +278,16 @@
     const max = Math.max(1, ...days.map(([, n]) => n));
     const total7 = days.reduce((n, [, x]) => n + x, 0);
     const html = `<div class="card">
-      <div class="jd-bar"><div class="card-title">Progress Tim</div><div class="todo-tabs">${Object.entries(PROG).map(([k, v]) => `<button type="button" class="${k === state.prog ? 'active' : ''}" data-act="prog" data-v="${k}">${v}</button>`).join('')}</div></div>
-      <div class="jd-prog">
+      <div class="jd-bar"><div class="card-title">${state.all ? 'Progress Tim' : 'Progress Saya'}</div><div class="todo-tabs">${Object.entries(PROG).map(([k, v]) => `<button type="button" class="${k === state.prog ? 'active' : ''}" data-act="prog" data-v="${k}">${v}</button>`).join('')}</div></div>
+      <div class="jd-prog${state.all ? '' : ' is-own'}">
         <section><h3>Tahap tugas</h3>
           ${ts.length ? `<div class="jd-stage">${donut(ts)}<ul class="jd-legend">${countBy(ts).map(([s, n]) => `<li><i class="st-${s}"></i><span>${STATUS[s]}</span><b>${n}</b></li>`).join('')}</ul></div>` : '<div class="hint jd-none">Tidak ada tugas di periode ini.</div>'}
         </section>
-        <section><h3>Per orang</h3>
+        ${state.all ? `<section><h3>Per orang</h3>
           ${rows.length ? `<div class="jd-people">${rows.map(([p, x]) => `<button type="button" class="jd-person" data-act="person" data-v="${esc(p || '-')}" title="Lihat tugasnya">
             <span class="jd-person-top"><b>${esc(p || 'Belum ditentukan')}</b><span>${x.filter((t) => t.status === 'selesai').length} dari ${x.length} selesai</span></span>
             <span class="jd-person-line"><span class="jd-stack">${countBy(x).filter(([, n]) => n).map(([s, n]) => `<i class="st-${s}" style="flex:${n}" data-tip="${esc(p || 'Belum ditentukan')}, ${STATUS[s]}: ${n} tugas"></i>`).join('')}</span><em>${average(x)}%</em></span></button>`).join('')}</div>` : '<div class="hint jd-none">Tidak ada tugas di periode ini.</div>'}
-        </section>
+        </section>` : ''}
         <section><h3>Selesai 7 hari terakhir <span class="hint">${total7} tugas</span></h3>
           <div class="jd-cols">${days.map(([d, n]) => `<div class="jd-col" tabindex="0" data-tip="${esc(longDate(d))}: ${n} tugas selesai" aria-label="${esc(longDate(d))}: ${n} tugas selesai"><span class="jd-col-plot"><b>${n || ''}</b><i style="height:${n ? Math.max(6, Math.round((n / max) * 82)) : 0}%"></i></span><small class="${d === state.today ? 'is-today' : ''}">${d === state.today ? 'Hari ini' : esc(fmt(d, { weekday: 'short' }))}</small></div>`).join('')}</div>
         </section>
@@ -361,10 +366,10 @@
         ${t.deskripsi ? `<div class="jd-desc">${esc(t.deskripsi)}</div>` : ''}
         ${t.checklist.length ? `<div class="jd-checks">${t.checklist.map((c, i) => `<label class="${c.done ? 'is-done' : ''}"><input type="checkbox" data-act="ck" data-id="${t.id}" data-i="${i}"${c.done ? ' checked' : ''}><span>${esc(c.text)}</span></label>`).join('')}</div>` : ''}
         <div class="todo-detail-actions">
-          ${done ? '' : `<button type="button" class="btn-outline" data-act="tomorrow" data-id="${t.id}">Pindah ke besok</button>`}
-          <button type="button" class="btn-outline" data-act="edit" data-id="${t.id}">Edit</button>
+          ${done || !t.can_edit ? '' : `<button type="button" class="btn-outline" data-act="tomorrow" data-id="${t.id}">Pindah ke besok</button>`}
+          ${t.can_edit ? `<button type="button" class="btn-outline" data-act="edit" data-id="${t.id}">Edit</button>
           <button type="button" class="btn-outline" data-act="dup" data-id="${t.id}">Duplikat</button>
-          <button type="button" class="btn-outline todo-del" data-act="del" data-id="${t.id}">Hapus</button>
+          <button type="button" class="btn-outline todo-del" data-act="del" data-id="${t.id}">Hapus</button>` : `<button type="button" class="btn-outline" data-act="attach" data-id="${t.id}">Tambah lampiran</button>`}
         </div></div>` : '';
     return `<li class="todo-item${done ? ' is-done' : ''}${t.prioritas === 'penting' && !done ? ' is-penting' : ''}${open ? ' is-open' : ''}">
       <div class="todo-row">
@@ -491,6 +496,7 @@
       state.day = state.month === state.today.slice(0, 7) ? state.today : state.month + '-01';
       render(); load();
     },
+    export: () => openExport(),
     prog: (el) => { state.prog = el.dataset.v; render(); },
     person: (el) => {
       Object.assign(state, { orang: el.dataset.v, status: 'semua', periode: 'semua', kategori: '', q: '', view: state.view === 'kalender' ? 'daftar' : state.view });
@@ -499,6 +505,24 @@
       $('jdView').scrollIntoView({ block: 'start', behavior: 'smooth' });
     },
     stage: (el) => move(find(el.dataset.id), el.dataset.v),
+    // Untuk yang mengerjakan tugas pemberian orang lain: tidak bisa edit, tapi bisa menambah hasil kerja.
+    attach: (el) => {
+      const input = document.createElement('input');
+      input.type = 'file'; input.multiple = true;
+      input.onchange = async () => {
+        let n = 0;
+        try {
+          for (const file of input.files) {
+            if (file.size > MAX_FILE_MB * 1048576) throw new Error(`"${file.name}" terlalu besar, maksimal ${MAX_FILE_MB} MB.`);
+            await uploadFile(el.dataset.id, file, await makeThumb(file));
+            n++;
+          }
+        } catch (e) { say(e.message || 'Gagal mengunggah file', 'err'); }
+        if (n) say(`${n} lampiran ditambahkan.`, 'ok');
+        load();
+      };
+      input.click();
+    },
     file: (el) => { const f = state.tasks.flatMap((t) => t.files).find((x) => x.id === el.dataset.file); if (f) openFile(f); },
     copy: (el) => copy(shareText(el.dataset.title, el.dataset.ids.split(',').map(find).filter(Boolean))),
     edit: (el) => openForm(find(el.dataset.id)),
@@ -526,6 +550,55 @@
   panel.addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el && panel.contains(el) && actions[el.dataset.act]) actions[el.dataset.act](el); });
   panel.addEventListener('change', (e) => { const f = changes[e.target.dataset && e.target.dataset.act]; if (f) f(e.target); });
 
+  // ---------- Export Excel (hanya akun yang bisa melihat semua tugas) ----------
+  function openExport() {
+    const t = state.today;
+    const monday = weekStart(t);
+    const lastMonth = moveMonth(t.slice(0, 7), -1) + '-01';
+    const presets = { minggu: ['Minggu Ini', monday, addDays(monday, 6)], lalu: ['Minggu Lalu', addDays(monday, -7), addDays(monday, -1)], bulan: ['Bulan Ini', t.slice(0, 8) + '01', monthEnd(t)], bulanlalu: ['Bulan Lalu', lastMonth, monthEnd(lastMonth)] };
+    const back = document.activeElement;
+    const el = document.createElement('div');
+    el.className = 'modal-overlay';
+    el.innerHTML = `<div class="modal-box" style="max-width:460px;" role="dialog" aria-modal="true" aria-labelledby="jdxTitle">
+      <div class="modal-header"><div><div class="modal-title" id="jdxTitle">Export To-Do ke Excel</div><div class="modal-subtitle">Isinya tugas yang dijadwalkan atau diselesaikan di rentang tanggal ini.</div></div><button type="button" class="modal-close" data-x="close" aria-label="Tutup">&times;</button></div>
+      <label for="jdxOrang">Orang</label><select id="jdxOrang"><option value="">Semua orang</option>${state.people.map((p) => `<option value="${esc(p)}">${esc(p)}</option>`).join('')}<option value="-">Belum ditentukan</option></select>
+      <label>Tanggal</label><div class="jd-presets">${Object.entries(presets).map(([k, [l]]) => `<button type="button" class="btn-outline btn-sm" data-x="preset" data-v="${k}">${l}</button>`).join('')}</div>
+      <div class="jd-custom"><input type="date" id="jdxFrom" aria-label="Dari tanggal" value="${presets.bulan[1]}"><span class="hint">sampai</span><input type="date" id="jdxTo" aria-label="Sampai tanggal" value="${presets.bulan[2]}"></div>
+      <div class="error-msg" id="jdxMsg" style="display:none; margin-top:14px;" role="alert"></div>
+      <div class="modal-actions"><button type="button" class="btn-outline" data-x="close">Batal</button><button type="button" class="btn" id="jdxGo" data-x="go">Download Excel</button></div></div>`;
+    document.body.appendChild(el);
+    $('jdxOrang').value = state.orang;
+    $('jdxOrang').focus();
+    const close = () => { el.remove(); if (back && back.isConnected) back.focus({ preventScroll: true }); };
+    const fail = (m) => { $('jdxMsg').textContent = m; $('jdxMsg').style.display = m ? 'block' : 'none'; };
+    const go = async () => {
+      const btn = $('jdxGo');
+      const p = new URLSearchParams({ from: $('jdxFrom').value, to: $('jdxTo').value, orang: $('jdxOrang').value });
+      fail('');
+      btn.disabled = true; btn.textContent = 'Menyiapkan...';
+      try {
+        const r = await fetch(`${API_BASE}/jadwal/export?${p}`, { headers: { Authorization: 'Bearer ' + getToken() } });
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Export gagal. Coba lagi.');
+        const m = /filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '');
+        const url = URL.createObjectURL(await r.blob());
+        const a = document.createElement('a');
+        a.href = url; a.download = m ? m[1] : 'Todo.xlsx'; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        close();
+        say('File Excel sudah di-download.', 'ok');
+      } catch (e) { btn.disabled = false; btn.textContent = 'Download Excel'; fail(e.message || 'Export gagal. Coba lagi.'); }
+    };
+    el.addEventListener('click', (e) => {
+      if (e.target === el) { close(); return; }
+      const b = e.target.closest('[data-x]');
+      if (!b) return;
+      if (b.dataset.x === 'close') close();
+      else if (b.dataset.x === 'go') go();
+      else { [, $('jdxFrom').value, $('jdxTo').value] = presets[b.dataset.v]; fail(''); }
+    });
+    el.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  }
+
   // ---------- Form tambah / edit ----------
   let form = null; // { id, keep: [lampiran tersimpan], fresh: [{ file, thumb, url }], dirty, busy }
   let overlay = null;
@@ -543,7 +616,7 @@
       <div class="modal-header"><div class="modal-title" id="jdfTitle">${form.id ? 'Edit Tugas' : 'Tambah Tugas'}</div><button type="button" class="modal-close" data-f="close" aria-label="Tutup">&times;</button></div>
       <label for="jdfJudul">Tugas *</label><input id="jdfJudul" type="text" maxlength="200" placeholder="Contoh: Upload 10 produk baru ke Shopee" value="${esc(v.judul)}">
       <div class="jd-form-grid">
-        <div><label for="jdfOrang">Dikerjakan oleh</label><input id="jdfOrang" type="text" maxlength="60" list="jdfPeople" autocomplete="off" placeholder="Pilih atau ketik nama" value="${esc(v.orang)}"><datalist id="jdfPeople">${state.people.map((p) => `<option value="${esc(p)}">`).join('')}</datalist></div>
+        <div><label for="jdfOrang">Dikerjakan oleh</label><input id="jdfOrang" type="text" maxlength="60" list="jdfPeople" autocomplete="off" placeholder="Pilih atau ketik nama" value="${esc(state.all ? v.orang : state.me)}"${state.all ? '' : ' disabled'}><datalist id="jdfPeople">${state.people.map((p) => `<option value="${esc(p)}">`).join('')}</datalist></div>
         <div><label for="jdfTanggal">Tanggal *</label><input id="jdfTanggal" type="date" value="${esc(v.tanggal)}"></div>
         <div><label for="jdfJam">Jam <span class="hint">Opsional</span></label><input id="jdfJam" type="time" value="${esc(v.jam || '')}"></div>
         <div><label for="jdfKategori">Kategori</label><select id="jdfKategori">${state.kategoriList.map((k) => `<option${k === v.kategori ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select></div>
@@ -667,13 +740,16 @@
     }
     load();
   }
+  function uploadFile(id, file, thumb) {
+    const fd = new FormData();
+    fd.append('file', file, file.name);
+    if (thumb) fd.append('thumb', thumb, 'thumb.jpg');
+    return api(`/jadwal/${id}/files`, { method: 'POST', body: fd });
+  }
   async function uploadFresh() {
     while (form.fresh.length) {
       const { file, thumb, url } = form.fresh[0];
-      const fd = new FormData();
-      fd.append('file', file, file.name);
-      if (thumb) fd.append('thumb', thumb, 'thumb.jpg');
-      const r = await api(`/jadwal/${form.id}/files`, { method: 'POST', body: fd });
+      const r = await uploadFile(form.id, file, thumb);
       form.keep.push(r.file);
       form.fresh.shift();
       if (url) URL.revokeObjectURL(url);

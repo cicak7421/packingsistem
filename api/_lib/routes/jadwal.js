@@ -8,10 +8,12 @@ const supabase = require('../supabase');
 const { requireAuth } = require('../auth');
 
 // ---------- To-Do List admin ----------
-// Jadwal kerja tim (umum, tidak terkait pesanan / resi). KHUSUS ADMIN.
+// Jadwal kerja tim (umum, tidak terkait pesanan / resi). KHUSUS ADMIN, dengan dua tingkat:
+//   - izin todo_all (users.permissions, diatur di Akun Tim): melihat dan mengatur semua tugas.
+//   - admin lain: hanya tugas yang orang_id-nya akun dia sendiri. Tugas orang lain dijawab 404.
 // Role dicek ulang ke database di setiap request (bukan dari isi token), jadi akun yang
 // dicabut role adminnya atau dinonaktifkan langsung kehilangan akses.
-// Tabel: migration-jadwal-admin.sql.
+// Tabel: migration-jadwal-admin.sql, -progress.sql, -akses.sql.
 
 const router = express.Router();
 const TABLE = 'admin_tasks';
@@ -34,9 +36,10 @@ const MISSING_MSG = 'Tabel to-do list belum ada di database. Jalankan migration-
 const isMissing = (err) => /admin_tasks/i.test(String((err && err.message) || '')) && /(does not exist|schema cache|could not find)/i.test(String(err.message));
 
 async function requireAdmin(req, res, next) {
-  const { data: u, error } = await supabase.from('users').select('id, role, active').eq('id', req.user.id).maybeSingle();
+  const { data: u, error } = await supabase.from('users').select('id, full_name, role, active, permissions').eq('id', req.user.id).maybeSingle();
   if (error) return res.status(500).json({ error: 'Gagal memeriksa akses. Coba lagi.' });
   if (!u || u.active === false || u.role !== 'admin') return res.status(403).json({ error: 'Menu ini khusus admin.' });
+  req.me = { id: u.id, name: String(u.full_name || '').trim(), all: !!(u.permissions && u.permissions.todo_all === true) };
   next();
 }
 router.use(requireAuth, requireAdmin);
@@ -106,7 +109,8 @@ function readBody(b) {
   if ('checklist' in b) out.checklist = cleanChecklist(b.checklist);
   return out;
 }
-async function loadPeople() {
+async function loadPeople(me) {
+  if (!me.all) return [me.name];
   const [{ data: users }, { data: rows }] = await Promise.all([
     supabase.from('users').select('full_name, active').order('full_name'),
     supabase.from(TABLE).select('orang').neq('orang', '').order('id', { ascending: false }).limit(PAGE),
@@ -116,11 +120,23 @@ async function loadPeople() {
     .forEach((n) => { if (n && !seen.has(n.toLowerCase())) seen.set(n.toLowerCase(), n); });
   return [...seen.values()].sort((a, b) => a.localeCompare(b, 'id'));
 }
-// "rina" dan "Rina" dianggap orang yang sama: pakai penulisan yang sudah ada.
-async function samePerson(name) {
-  if (!name) return '';
-  return (await loadPeople()).find((p) => p.toLowerCase() === name.toLowerCase()) || name;
+// Nama yang diketik disambungkan ke akun aktif (cocok username atau nama lengkap), supaya orangnya bisa
+// melihat tugasnya sendiri. Nama tanpa akun tetap boleh; penulisannya disamakan dengan yang sudah ada.
+async function resolvePerson(name, me) {
+  if (!me.all) return { orang: me.name, orang_id: me.id };
+  if (!name) return { orang: '', orang_id: null };
+  const same = (v) => String(v || '').trim().toLowerCase() === name.toLowerCase();
+  const { data: users, error } = await supabase.from('users').select('id, username, full_name').eq('active', true);
+  if (error) throw error;
+  const byUsername = users.filter((u) => same(u.username));
+  const found = byUsername.length ? byUsername : users.filter((u) => same(u.full_name));
+  if (found.length > 1) throw new BadInput(`Ada ${found.length} akun bernama "${name}". Ketik username-nya supaya tidak tertukar.`);
+  if (found.length) return { orang: String(found[0].full_name).trim(), orang_id: found[0].id };
+  return { orang: (await loadPeople(me)).find(same) || name, orang_id: null };
 }
+const canSee = (t, me) => me.all || t.orang_id === me.id;
+// Tugas pemberian orang lain tidak bisa diedit / dihapus oleh yang mengerjakan: cuma tahap, centang checklist, dan tambah lampiran.
+const canEdit = (t, me) => me.all || (t.orang_id === me.id && t.created_by === me.id);
 
 const wrap = (fn) => async (req, res) => {
   try { await fn(req, res); } catch (e) {
@@ -135,13 +151,16 @@ async function getTask(req, res) {
   if (!Number.isInteger(id) || id < 1) throw new BadInput('ID tugas tidak valid');
   const { data, error } = await supabase.from(TABLE).select('*').eq('id', id).maybeSingle();
   if (error) throw error;
-  if (!data) { res.status(404).json({ error: 'Tugas tidak ditemukan. Mungkin sudah dihapus.' }); return null; }
+  if (!data || !canSee(data, req.me)) { res.status(404).json({ error: 'Tugas tidak ditemukan. Mungkin sudah dihapus.' }); return null; }
   return data;
 }
 
 // ---------- Lampiran ----------
 const drop = (p) => fs.promises.unlink(p).catch((e) => { if (e.code !== 'ENOENT') console.error('[jadwal] gagal menghapus file:', e.message); });
-const findByFile = (id) => supabase.from(TABLE).select('files').contains('files', JSON.stringify([{ id }])).limit(1);
+const findByFile = (id, me) => {
+  const q = supabase.from(TABLE).select('files').contains('files', JSON.stringify([{ id }]));
+  return (me && !me.all ? q.eq('orang_id', me.id) : q).limit(1);
+};
 // Tugas berulang memakai file yang sama, jadi file baru dihapus kalau tidak dipakai tugas lain.
 async function removeUnused(files) {
   for (const f of files) {
@@ -182,10 +201,12 @@ router.get('/', wrap(async (req, res) => {
   const today = todayWIB();
   const from = isDate(req.query.done_from) ? req.query.done_from : addDays(today, -60);
   const to = isDate(req.query.done_to) ? req.query.done_to : addDays(today, 60);
+  const { me } = req;
+  const visible = () => { const q = supabase.from(TABLE).select('*'); return me.all ? q : q.eq('orang_id', me.id); };
   const [open, done, people] = await Promise.all([
-    supabase.from(TABLE).select('*').neq('status', 'selesai').order('tanggal').order('id').limit(PAGE),
-    supabase.from(TABLE).select('*').eq('status', 'selesai').gte('tanggal', from).lte('tanggal', to).order('tanggal', { ascending: false }).limit(PAGE),
-    loadPeople(),
+    visible().neq('status', 'selesai').order('tanggal').order('id').limit(PAGE),
+    visible().eq('status', 'selesai').gte('tanggal', from).lte('tanggal', to).order('tanggal', { ascending: false }).limit(PAGE),
+    loadPeople(me),
   ]);
   const err = open.error || done.error;
   if (err) {
@@ -195,14 +216,47 @@ router.get('/', wrap(async (req, res) => {
   const tasks = [...open.data, ...done.data].map((t) => ({
     id: t.id, judul: t.judul, deskripsi: t.deskripsi, orang: t.orang, tanggal: t.tanggal, jam: t.jam, kategori: t.kategori,
     prioritas: t.prioritas, status: t.status, ulang: t.ulang, links: t.links || [], checklist: t.checklist || [], files: t.files || [], done_at: t.done_at, created_at: t.created_at, riwayat: t.riwayat || [],
+    can_edit: canEdit(t, me),
   }));
-  res.json({ ready: true, tasks, people, kategori: KATEGORI, today });
+  res.json({ ready: true, tasks, people, kategori: KATEGORI, today, all: me.all, me: me.name });
+}));
+
+// Export Excel, khusus akun todo_all. Query: from, to, orang (kosong = semua, "-" = belum ditentukan).
+// Isinya tugas yang dijadwalkan ATAU diselesaikan di rentang itu, supaya kerjaan lama yang baru beres ikut tercatat.
+router.get('/export', wrap(async (req, res) => {
+  if (!req.me.all) return res.status(403).json({ error: 'Akun kamu tidak bisa export to-do list.' });
+  const { from, to } = req.query;
+  if (!isDate(from) || !isDate(to)) throw new BadInput('Pilih rentang tanggalnya dulu');
+  if (from > to) throw new BadInput('Tanggal awal tidak boleh setelah tanggal akhir');
+  const orang = req.query.orang ? (req.query.orang === '-' ? '' : text(req.query.orang, 60)) : null;
+  const startUTC = (d) => new Date(new Date(d + 'T00:00:00Z').getTime() - 7 * 3600e3).toISOString();
+  const fetchAll = async (scope) => {
+    const all = [];
+    for (let off = 0; ; off += PAGE) {
+      let q = scope(supabase.from(TABLE).select('*'));
+      if (orang !== null) q = q.eq('orang', orang);
+      const { data, error } = await q.order('id').range(off, off + PAGE - 1);
+      if (error) throw error;
+      all.push(...data);
+      if (data.length < PAGE) return all;
+    }
+  };
+  const [scheduled, finished] = await Promise.all([
+    fetchAll((q) => q.gte('tanggal', from).lte('tanggal', to)),
+    fetchAll((q) => q.gte('done_at', startUTC(from)).lt('done_at', startUTC(addDays(to, 1)))),
+  ]);
+  const rows = [...new Map([...scheduled, ...finished].map((t) => [t.id, t])).values()];
+  const buffer = await require('../jadwalExport').buildExport(rows, { from, to, orang, today: todayWIB() });
+  const who = orang === null ? 'Semua' : (orang || 'Belum_ditentukan').replace(/[^a-z0-9]+/gi, '_');
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="Todo_${who}_${from}_sd_${to}.xlsx"`);
+  res.send(buffer);
 }));
 
 // Isi lampiran. ?thumb=1 = gambar kecil untuk daftar.
 router.get('/files/:id', wrap(async (req, res) => {
   const { id } = req.params;
-  const { data, error } = isFileId(id) ? await findByFile(id) : { data: [] };
+  const { data, error } = isFileId(id) ? await findByFile(id, req.me) : { data: [] };
   if (error) throw error;
   if (!data.length) return res.status(404).json({ error: 'File tidak ditemukan' });
   const file = filePath(id, req.query.thumb === '1');
@@ -218,7 +272,7 @@ router.get('/files/:id', wrap(async (req, res) => {
 
 router.post('/', wrap(async (req, res) => {
   const row = readBody({ judul: '', tanggal: '', ...(req.body || {}) });
-  row.orang = await samePerson(row.orang);
+  Object.assign(row, await resolvePerson(row.orang, req.me));
   row.ulang_tgl = Number(row.tanggal.slice(8));
   row.created_by = req.user.id;
   if (row.status === 'selesai') { row.done_at = new Date().toISOString(); row.done_by = req.user.id; }
@@ -229,15 +283,23 @@ router.post('/', wrap(async (req, res) => {
 
 router.patch('/:id', wrap(async (req, res) => {
   const b = req.body || {};
-  const patch = readBody(b);
   const cur = await getTask(req, res);
   if (!cur) return;
+  const patch = readBody(b);
+  if (!canEdit(cur, req.me)) {
+    if (Object.keys(b).some((k) => !['status', 'checklist'].includes(k))) return res.status(403).json({ error: 'Kamu hanya bisa mengubah tahap dan checklist tugas ini.' });
+    // Isi checklist tetap milik pemberi tugas; yang diambil cuma centangnya.
+    if (patch.checklist) patch.checklist = (cur.checklist || []).map((c, i) => ({ text: c.text, done: !!(patch.checklist[i] && patch.checklist[i].done) }));
+  }
   // Tahap hanya boleh maju. Dikunci di sini juga, bukan cuma di tampilan.
   const moving = !!patch.status && patch.status !== cur.status;
   if (moving && STATUS.indexOf(patch.status) < STATUS.indexOf(cur.status)) {
     return res.status(409).json({ error: 'Tahap yang sudah lewat tidak bisa dikembalikan.' });
   }
-  if ('orang' in patch) patch.orang = await samePerson(patch.orang);
+  if ('orang' in patch) {
+    if (patch.orang === cur.orang) delete patch.orang;
+    else Object.assign(patch, await resolvePerson(patch.orang, req.me));
+  }
   if (patch.tanggal && patch.tanggal !== cur.tanggal) patch.ulang_tgl = Number(patch.tanggal.slice(8));
   let removed = [];
   if (Array.isArray(b.keep_files)) { // lampiran lama yang dipertahankan; sisanya dihapus
@@ -263,10 +325,10 @@ router.patch('/:id', wrap(async (req, res) => {
   const t = updated && updated[0];
   if (finishing && t && t.ulang !== 'tidak' && !t.next_id) {
     const row = {
-      judul: t.judul, deskripsi: t.deskripsi, orang: t.orang, jam: t.jam, kategori: t.kategori, prioritas: t.prioritas,
+      judul: t.judul, deskripsi: t.deskripsi, orang: t.orang, orang_id: t.orang_id, jam: t.jam, kategori: t.kategori, prioritas: t.prioritas,
       ulang: t.ulang, ulang_tgl: t.ulang_tgl, links: t.links, files: t.files,
       checklist: (t.checklist || []).map((c) => ({ ...c, done: false })),
-      tanggal: nextDate(t.tanggal, t.ulang, t.ulang_tgl), created_by: req.user.id,
+      tanggal: nextDate(t.tanggal, t.ulang, t.ulang_tgl), created_by: t.created_by,
     };
     const { data: n, error: nErr } = await supabase.from(TABLE).insert(row).select('id, tanggal').single();
     if (nErr) throw nErr;
@@ -279,6 +341,7 @@ router.patch('/:id', wrap(async (req, res) => {
 router.delete('/:id', wrap(async (req, res) => {
   const cur = await getTask(req, res);
   if (!cur) return;
+  if (!canEdit(cur, req.me)) return res.status(403).json({ error: 'Tugas ini hanya bisa dihapus oleh pemberi tugas.' });
   const { error } = await supabase.from(TABLE).delete().eq('id', cur.id);
   if (error) throw error;
   await removeUnused(cur.files || []);

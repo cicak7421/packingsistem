@@ -98,7 +98,7 @@ Tabel "Pesanan Sudah Dikirim" di Dashboard nampilin semua pesanan berstatus resi
 
 ### To-Do List (khusus admin)
 
-Jadwal kerja tim (kerjaan umum, tidak terkait pesanan). Route: `api/_lib/routes/jadwal.js`, tampilan: `js/jadwal.js`, tabel: `migration-jadwal-admin.sql`. Role admin dicek ulang ke database di setiap request.
+Jadwal kerja tim (kerjaan umum, tidak terkait pesanan). Route: `api/_lib/routes/jadwal.js`, tampilan: `js/jadwal.js`, tabel: `migration-jadwal-admin.sql`. Role admin dicek ulang ke database di setiap request. Admin dengan izin `todo_all` (saat ini adrian dan Boss, diatur di Akun Tim) melihat semua tugas; admin lain hanya tugas yang ditugaskan ke akunnya.
 
 Lampiran (maks 25 MB per file) disimpan di disk Hostinger, folder `~/packingsistem-files/todo`: di luar folder aplikasi supaya tidak terhapus saat deploy, dan di luar folder web supaya tidak punya alamat publik. Lokasinya bisa diganti lewat env `TASK_FILES_DIR`. **Jangan hapus folder ini di File Manager**, dan ikut salin kalau pindah hosting.
 

@@ -1052,7 +1052,8 @@ html[data-theme="dark"] .todo-check input:checked + .todo-check-box { color: #06
 
 /* ============================== 17b. To-Do List admin ============================== */
 .jd-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
-.jd-head > .btn { flex-shrink: 0; }
+.jd-head-btns { display: flex; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.jd-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .jd-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .jd-bar .search-input { flex: 0 1 300px; min-width: 200px; }
 .jd-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
@@ -1132,6 +1133,8 @@ html[data-theme="dark"] #panel-jadwal { --st-belum: #4a556d; --st-proses: #5f7cf
 .jd-arc.st-selesai { stroke: var(--st-selesai); }
 .jd-bar > .card-title { margin: 0; }
 .jd-prog { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.2fr) minmax(0, 1fr); gap: 28px; }
+.jd-prog.is-own { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.jd-prog.is-own > :last-child { grid-column: auto; }
 .jd-prog h3 { margin: 0 0 14px; color: var(--muted); font-size: 13px; font-weight: 600; }
 .jd-prog h3 .hint { margin-left: 4px; }
 .jd-none { padding: 24px 0; }
@@ -1198,12 +1201,13 @@ html[data-theme="dark"] #panel-jadwal { --st-belum: #4a556d; --st-proses: #5f7cf
 @media (prefers-reduced-motion: reduce) { .jd-donut svg, .jd-stack, .jd-col-plot i { animation: none; } }
 @media (max-width: 1100px) { .jd-prog { grid-template-columns: repeat(2, minmax(0, 1fr)); } .jd-prog > :last-child { grid-column: 1 / -1; } }
 @media (max-width: 640px) {
-  .jd-prog { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .jd-prog, .jd-prog.is-own { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .jd-donut { flex-basis: 124px; width: 124px; height: 124px; }
   .jd-step { font-size: 11px; padding: 0 2px; }
   .jd-step small { font-size: 10.5px; }
   .jd-bar .search-input { flex: 1 1 100%; }
   .jd-filters select { flex: 1 1 calc(50% - 4px); min-width: 0; }
+  .jd-head { flex-direction: column; gap: 0; margin-bottom: 16px; }
   .jd-custom { flex: 1 1 100%; }
   .jd-custom input { flex: 1; min-width: 0; }
   .jd-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

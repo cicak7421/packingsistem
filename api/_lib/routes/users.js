@@ -5,6 +5,20 @@ const { requireAuth, requireRole, effectivePermissions, DEFAULT_PERMISSIONS } = 
 
 const router = express.Router();
 
+// Izin "todo_all" = melihat semua To-Do List (routes/jadwal.js). Hanya pemegang izin ini yang boleh memberi /
+// mencabutnya, dan hanya mereka yang boleh reset password / menonaktifkan sesama pemegang izin. Tanpa ini,
+// admin lain bisa membuka to-do list semua orang dengan mengganti password akun tersebut.
+const hasTodoAll = (u) => !!(u && u.role === 'admin' && u.active !== false && u.permissions && u.permissions.todo_all === true);
+const findUser = async (id) => (await supabase.from('users').select('id, role, active, permissions').eq('id', Number(id) || 0).maybeSingle()).data;
+async function protectTodoAll(req, res, next) {
+  const target = await findUser(req.params.id);
+  if (!target) return res.status(404).json({ error: 'User tidak ditemukan' }); // gagal dicek = ditolak
+  if (target.permissions && target.permissions.todo_all === true && !hasTodoAll(await findUser(req.user.id))) {
+    return res.status(403).json({ error: 'Akun ini hanya bisa diatur oleh akun yang punya akses semua to-do list.' });
+  }
+  next();
+}
+
 // List user yang bisa dipilih sebagai "packing oleh" (dipakai di dropdown halaman Tracking
 // & Kirim Pesanan). Sengaja dibuka buat admin & CS (bukan cuma admin) karena Tracking juga
 // bisa diakses CS -- tapi cuma expose id & nama, gak expose username/data sensitif lain.
@@ -73,6 +87,12 @@ router.patch('/:id/permissions', requireAuth, requireRole('admin'), async (req, 
     if (key in incoming) cleaned[key] = !!incoming[key];
   }
 
+  if ('todo_all' in incoming) {
+    if (!hasTodoAll(await findUser(req.user.id))) return res.status(403).json({ error: 'Akun kamu tidak bisa mengatur akses to-do list.' });
+    if (Number(req.params.id) === req.user.id) return res.status(400).json({ error: 'Akses to-do list akun sendiri tidak bisa diubah.' });
+    cleaned.todo_all = incoming.todo_all === true;
+  }
+
   const { data: target, error: findErr } = await supabase.from('users').select('*').eq('id', req.params.id).maybeSingle();
   if (findErr || !target) return res.status(404).json({ error: 'User tidak ditemukan' });
 
@@ -89,7 +109,7 @@ router.patch('/:id/permissions', requireAuth, requireRole('admin'), async (req, 
 });
 
 // Deactivate / reactivate user (admin only)
-router.patch('/:id/active', requireAuth, requireRole('admin'), async (req, res) => {
+router.patch('/:id/active', requireAuth, requireRole('admin'), protectTodoAll, async (req, res) => {
   const { active } = req.body;
   const { error } = await supabase.from('users').update({ active: !!active }).eq('id', req.params.id);
   if (error) return res.status(500).json({ error: 'Gagal memperbarui status user' });
@@ -97,7 +117,7 @@ router.patch('/:id/active', requireAuth, requireRole('admin'), async (req, res) 
 });
 
 // Reset password (admin only)
-router.post('/:id/reset-password', requireAuth, requireRole('admin'), async (req, res) => {
+router.post('/:id/reset-password', requireAuth, requireRole('admin'), protectTodoAll, async (req, res) => {
   const { new_password } = req.body;
   if (!new_password || new_password.length < 6) {
     return res.status(400).json({ error: 'Password baru minimal 6 karakter' });

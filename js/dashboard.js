@@ -1833,20 +1833,34 @@ async function loadUsers() {
   try {
     const data = await api('/users');
     usersCache = data.users;
+    const todoAll = (u) => !!(u && u.permissions && u.permissions.todo_all === true);
+    const meTodoAll = todoAll(usersCache.find((u) => u.id === user.id));
     document.getElementById('usersTable').innerHTML = data.users.map((u) => `
       <tr>
         <td>${u.username}</td>
         <td>${u.full_name}</td>
-        <td>${ROLE_LABEL_ID[u.role] || u.role}</td>
+        <td>${ROLE_LABEL_ID[u.role] || u.role}${u.role === 'admin' ? `<div class="hint">${todoAll(u) ? 'To-do: semua orang' : 'To-do: tugas sendiri'}</div>` : ''}</td>
         <td>${u.active ? '<span class="badge badge-ok">Aktif</span>' : '<span class="badge badge-muted">Nonaktif</span>'}</td>
         <td><div class="row-actions">
           ${u.role !== 'admin' ? `<button class="btn-outline btn-sm" onclick="openPermModal(${u.id})">Atur Akses</button>` : ''}
-          <button class="btn-outline btn-sm" onclick="openResetPwModal(${u.id})">Reset Password</button>
-          <button class="btn-outline btn-sm" onclick="toggleActive(${u.id}, ${u.active ? 0 : 1})">${u.active ? 'Nonaktifkan' : 'Aktifkan'}</button>
+          ${u.role === 'admin' && meTodoAll && u.id !== user.id ? `<button class="btn-outline btn-sm" onclick="toggleTodoAll(${u.id}, ${!todoAll(u)})">${todoAll(u) ? 'Batasi To-Do' : 'Buka Semua To-Do'}</button>` : ''}
+          ${todoAll(u) && !meTodoAll ? '' : `<button class="btn-outline btn-sm" onclick="openResetPwModal(${u.id})">Reset Password</button>
+          <button class="btn-outline btn-sm" onclick="toggleActive(${u.id}, ${u.active ? 0 : 1})">${u.active ? 'Nonaktifkan' : 'Aktifkan'}</button>`}
         </div></td>
       </tr>
     `).join('');
   } catch (e) { console.error(e); }
+}
+
+// Akses To-Do List akun admin: semua orang, atau tugasnya sendiri saja.
+async function toggleTodoAll(userId, value) {
+  const u = usersCache.find((x) => x.id === userId);
+  if (!u || !confirm(value ? `Izinkan ${u.full_name} melihat dan mengatur to-do list semua orang?` : `Batasi ${u.full_name} supaya hanya melihat to-do list miliknya sendiri?`)) return;
+  try {
+    await api(`/users/${userId}/permissions`, { method: 'PATCH', body: JSON.stringify({ permissions: { todo_all: value } }) });
+    toast('Akses to-do list disimpan.', 'ok');
+  } catch (e) { alert(e.message || 'Gagal menyimpan akses. Coba lagi.'); }
+  loadUsers();
 }
 
 function openPermModal(userId) {
