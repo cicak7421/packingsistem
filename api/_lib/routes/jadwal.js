@@ -232,6 +232,11 @@ router.patch('/:id', wrap(async (req, res) => {
   const patch = readBody(b);
   const cur = await getTask(req, res);
   if (!cur) return;
+  // Tahap hanya boleh maju. Dikunci di sini juga, bukan cuma di tampilan.
+  const moving = !!patch.status && patch.status !== cur.status;
+  if (moving && STATUS.indexOf(patch.status) < STATUS.indexOf(cur.status)) {
+    return res.status(409).json({ error: 'Tahap yang sudah lewat tidak bisa dikembalikan.' });
+  }
   if ('orang' in patch) patch.orang = await samePerson(patch.orang);
   if (patch.tanggal && patch.tanggal !== cur.tanggal) patch.ulang_tgl = Number(patch.tanggal.slice(8));
   let removed = [];
@@ -241,17 +246,17 @@ router.patch('/:id', wrap(async (req, res) => {
   }
   patch.updated_at = new Date().toISOString();
   // Jam tiap perpindahan tahap dicatat, supaya kelihatan kapan mulai dikerjakan / dicek / selesai.
-  if (patch.status && patch.status !== cur.status) {
+  if (moving) {
     patch.riwayat = [...(cur.riwayat || []), { status: patch.status, at: patch.updated_at, by: req.user.full_name || '' }].slice(-50);
   }
-  const finishing = patch.status === 'selesai' && cur.status !== 'selesai';
+  const finishing = moving && patch.status === 'selesai';
   if (finishing) { patch.done_at = patch.updated_at; patch.done_by = req.user.id; }
-  else if (patch.status && patch.status !== 'selesai') { patch.done_at = null; patch.done_by = null; }
 
   let q = supabase.from(TABLE).update(patch).eq('id', cur.id);
-  if (finishing) q = q.neq('status', 'selesai'); // klik dobel tidak membuat jadwal berikutnya dua kali
+  if (moving) q = q.eq('status', cur.status); // klik dobel / dua admin bersamaan: hanya satu yang berlaku
   const { data: updated, error } = await q.select('*');
   if (error) throw error;
+  if (moving && !updated.length) return res.status(409).json({ error: 'Tahap tugas ini baru saja diubah. Muat ulang lalu coba lagi.' });
   if (removed.length) await removeUnused(removed);
 
   let next = null;

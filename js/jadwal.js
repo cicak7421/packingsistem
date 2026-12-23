@@ -237,7 +237,7 @@
     return `<div class="jd-steps" role="group" aria-label="Tahap tugas">${STAGES.map((s, i) => {
       const cls = i < at || t.status === 'selesai' ? 'is-past' : i === at ? 'is-now' : '';
       const sub = s === 'belum' ? t.orang || 'Belum ada orangnya' : i <= at && times[s] ? clock(times[s]) : i <= at ? '' : 'Belum';
-      return `<button type="button" class="jd-step ${cls}" data-act="stage" data-id="${t.id}" data-v="${s}"${i === at ? ' aria-current="step"' : ''} title="Pindah ke tahap ${STATUS[s]}"><span class="jd-step-dot">${cls === 'is-past' ? icon(I.check) : i + 1}</span><b>${STATUS[s]}</b><small>${esc(sub)}</small></button>`;
+      return `<button type="button" class="jd-step ${cls}" data-act="stage" data-id="${t.id}" data-v="${s}"${i <= at ? ' disabled' : ''}${i === at ? ' aria-current="step"' : ''} title="${i > at ? 'Pindah ke tahap ' + STATUS[s] : i === at ? 'Tahap sekarang' : 'Tahap ini sudah lewat'}"><span class="jd-step-dot">${cls === 'is-past' ? icon(I.check) : i + 1}</span><b>${STATUS[s]}</b><small>${esc(sub)}</small></button>`;
     }).join('')}</div>`;
   }
 
@@ -368,7 +368,7 @@
         </div></div>` : '';
     return `<li class="todo-item${done ? ' is-done' : ''}${t.prioritas === 'penting' && !done ? ' is-penting' : ''}${open ? ' is-open' : ''}">
       <div class="todo-row">
-        <label class="todo-check" title="${done ? 'Tandai belum selesai' : 'Tandai selesai'}"><input type="checkbox" data-act="done" data-id="${t.id}" aria-label="Selesai: ${esc(t.judul)}"${done ? ' checked' : ''}><span class="todo-check-box">${icon(I.check)}</span></label>
+        <label class="todo-check" title="${done ? 'Sudah selesai' : 'Tandai selesai'}"><input type="checkbox" data-act="done" data-id="${t.id}" aria-label="Selesai: ${esc(t.judul)}"${done ? ' checked disabled' : ''}><span class="todo-check-box">${icon(I.check)}</span></label>
         <div class="todo-main"><div data-act="toggle" data-id="${t.id}"><div class="todo-title">${esc(t.judul)}</div><div class="todo-meta">${meta}</div>${progress}</div>${links}${files}</div>
         <button type="button" class="todo-expand" data-act="toggle" data-id="${t.id}" aria-expanded="${open}" aria-label="Buka detail">${icon(I.down)}</button>
       </div>${detail}</li>`;
@@ -396,6 +396,42 @@
       <div class="jd-cal"><div class="jd-dow">${['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map((x) => `<span>${x}</span>`).join('')}</div><div class="jd-grid">${cells}</div></div>
       <section class="jd-group"><div class="jd-group-head"><h2>${esc(dateLabel(state.day))}</h2><span class="hint">${sel.length} tugas</span><button type="button" class="btn-ghost" data-act="new" data-v="${state.day}">Tambah di tanggal ini</button></div>
       ${sel.length ? `<ul class="todo-list">${sel.map(item).join('')}</ul>` : '<div class="empty-state">Tidak ada tugas di tanggal ini.</div>'}</section>`;
+  }
+
+  // ---------- Pindah tahap: selalu lewat konfirmasi, dan tidak bisa mundur ----------
+  function askMove(t, to) {
+    return new Promise((resolve) => {
+      const from = STAGES.indexOf(t.status);
+      const skipped = STAGES.slice(from + 1, STAGES.indexOf(to)).map((s) => STATUS[s]);
+      const left = t.checklist.filter((c) => !c.done).length;
+      const notes = [
+        skipped.length ? `Tahap ${skipped.join(' dan ')} dilewati.` : '',
+        to === 'selesai' && left ? `Masih ada ${left} checklist yang belum dicentang.` : '',
+        to === 'selesai' && t.ulang !== 'tidak' ? 'Jadwal berikutnya dibuat otomatis.' : '',
+      ].filter(Boolean);
+      const back = document.activeElement;
+      const el = document.createElement('div');
+      el.className = 'modal-overlay';
+      el.innerHTML = `<div class="modal-box" style="max-width:420px;" role="alertdialog" aria-modal="true" aria-labelledby="jdmTitle" aria-describedby="jdmText">
+        <div class="modal-header"><div><div class="modal-title" id="jdmTitle">Pindah ke tahap ${STATUS[to]}?</div><div class="modal-subtitle">${esc(t.judul)}</div></div></div>
+        <div class="jd-move"><span>${STATUS[t.status]}</span>${icon(I.right)}<b>${STATUS[to]}</b></div>
+        <div id="jdmText">${notes.length ? `<p>${notes.join(' ')}</p>` : ''}<p><b>Setelah dipindah, tahapnya tidak bisa dikembalikan.</b></p></div>
+        <div class="modal-actions"><button type="button" class="btn-outline" data-m="0">Batal</button><button type="button" class="btn" data-m="1">Ya, Pindahkan</button></div></div>`;
+      const close = (ok) => { el.remove(); if (back && back.isConnected) back.focus({ preventScroll: true }); resolve(ok); };
+      el.addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (b) close(b.dataset.m === '1'); else if (e.target === el) close(false); });
+      el.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); close(false); }
+        if (e.key === 'Tab') { e.preventDefault(); const [a, b] = el.querySelectorAll('[data-m]'); (document.activeElement === a ? b : a).focus(); }
+      });
+      document.body.appendChild(el);
+      el.querySelector('[data-m="0"]').focus(); // Enter yang tidak sengaja = batal
+    });
+  }
+  async function move(t, to, extra) {
+    if (!t || STAGES.indexOf(to) <= STAGES.indexOf(t.status)) return false;
+    if (!(await askMove(t, to))) return false;
+    await patch(t.id, { ...extra, status: to }, `Tugas masuk tahap ${STATUS[to]}.`);
+    return true;
   }
 
   // ---------- Aksi ----------
@@ -462,7 +498,7 @@
       render(); load();
       $('jdView').scrollIntoView({ block: 'start', behavior: 'smooth' });
     },
-    stage: (el) => { const t = find(el.dataset.id); if (t && t.status !== el.dataset.v) patch(t.id, { status: el.dataset.v }, `Tugas masuk tahap ${STATUS[el.dataset.v]}.`); },
+    stage: (el) => move(find(el.dataset.id), el.dataset.v),
     file: (el) => { const f = state.tasks.flatMap((t) => t.files).find((x) => x.id === el.dataset.file); if (f) openFile(f); },
     copy: (el) => copy(shareText(el.dataset.title, el.dataset.ids.split(',').map(find).filter(Boolean))),
     edit: (el) => openForm(find(el.dataset.id)),
@@ -476,14 +512,15 @@
     },
   };
   const changes = {
-    done: (el) => patch(el.dataset.id, { status: el.checked ? 'selesai' : 'belum' }, el.checked ? 'Tugas selesai.' : 'Tugas dibuka lagi.'),
-    ck: (el) => {
+    done: async (el) => { el.checked = false; await move(find(el.dataset.id), 'selesai'); },
+    ck: async (el) => {
       const t = find(el.dataset.id);
-      t.checklist[Number(el.dataset.i)].done = el.checked;
-      const body = { checklist: t.checklist };
-      if (t.status === 'belum' && el.checked) body.status = 'proses';
+      const checklist = t.checklist.map((c, i) => (i === Number(el.dataset.i) ? { ...c, done: el.checked } : c));
+      // Mencentang langkah pertama berarti mulai dikerjakan, jadi ikut minta konfirmasi pindah tahap.
+      if (t.status === 'belum' && el.checked) { el.checked = false; await move(t, 'proses', { checklist }); return; }
+      t.checklist = checklist;
       render();
-      patch(t.id, body);
+      patch(t.id, { checklist });
     },
   };
   panel.addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el && panel.contains(el) && actions[el.dataset.act]) actions[el.dataset.act](el); });
@@ -512,7 +549,6 @@
         <div><label for="jdfKategori">Kategori</label><select id="jdfKategori">${state.kategoriList.map((k) => `<option${k === v.kategori ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select></div>
         <div><label for="jdfPrioritas">Prioritas</label><select id="jdfPrioritas">${options(PRIO, v.prioritas)}</select></div>
         <div><label for="jdfUlang">Ulangi</label><select id="jdfUlang">${options(ULANG, v.ulang)}</select></div>
-        ${form.id ? `<div><label for="jdfStatus">Tahap</label><select id="jdfStatus">${options(STATUS, v.status)}</select></div>` : ''}
       </div>
       <label for="jdfDesk">Keterangan <span class="hint">Opsional</span></label><textarea id="jdfDesk" rows="3" maxlength="5000">${esc(v.deskripsi)}</textarea>
       <label>Link <span class="hint">Opsional</span></label><div id="jdfLinks">${(v.links.length ? v.links : [{}]).map(linkRow).join('')}</div><button type="button" class="btn-ghost" data-f="addLink">Tambah link</button>
@@ -615,19 +651,16 @@
     const btn = $('jdfSave');
     form.busy = true; btn.disabled = true; btn.textContent = 'Menyimpan...'; showMsg('');
     try {
-      let next = null;
       if (form.id) {
         await api('/jadwal/' + form.id, { method: 'PATCH', body: JSON.stringify({ ...body, keep_files: form.keep.map((f) => f.id) }) });
         await uploadFresh();
-        // Status dikirim terakhir: kalau jadi selesai, lampiran baru ikut ke jadwal berikutnya.
-        if ($('jdfStatus')) next = (await api('/jadwal/' + form.id, { method: 'PATCH', body: JSON.stringify({ status: $('jdfStatus').value }) })).next;
       } else {
         // id langsung dicatat: kalau unggah file gagal, klik Simpan lagi tidak membuat tugas dobel.
         form.id = (await api('/jadwal', { method: 'POST', body: JSON.stringify(body) })).id;
         await uploadFresh();
       }
       closeForm(true);
-      say(next ? `Tugas disimpan. Jadwal berikutnya dibuat untuk ${longDate(next.tanggal)}.` : 'Tugas disimpan.', 'ok');
+      say('Tugas disimpan.', 'ok');
     } catch (e) {
       form.busy = false; btn.disabled = false; btn.textContent = 'Simpan Tugas';
       showMsg(e.message || 'Gagal menyimpan. Coba lagi.');

@@ -1183,7 +1183,15 @@ html[data-theme="dark"] #panel-jadwal { --st-belum: #4a556d; --st-proses: #5f7cf
 .jd-step.is-past .jd-step-dot { border-color: var(--st-selesai); background: var(--st-selesai); color: #fff; }
 .jd-step.is-now .jd-step-dot { border-color: var(--primary-solid); background: var(--primary-solid); color: #fff; box-shadow: 0 0 0 4px var(--primary-ring); }
 .jd-step.is-past b, .jd-step.is-now b { color: var(--text); }
-.jd-step small { max-width: 100%; overflow: hidden; color: var(--muted); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+.jd-step:disabled { cursor: default; }
+.jd-step:disabled:not(.is-past):not(.is-now) .jd-step-dot { border-color: var(--border-strong); }
+.jd-step.is-past:hover .jd-step-dot { border-color: var(--st-selesai); }
+#panel-jadwal .todo-check input:disabled { cursor: default; }
+.jd-move { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 4px 0 14px; padding: 12px; border-radius: var(--radius-sm); background: var(--card-2); color: var(--muted); }
+.jd-move b { color: var(--primary); }
+.jd-move svg { width: 16px; height: 16px; }
+#jdmText p { margin: 0 0 8px; font-size: 13.5px; }
+.jd-step small {: 100%; overflow: hidden; color: var(--muted); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
 @keyframes jdGrow { from { transform: scaleX(0); } }
 @keyframes jdRise { from { transform: scaleY(0); } }
 @keyframes jdSpin { from { opacity: 0; transform: rotate(-70deg); } }
