@@ -102,6 +102,8 @@ Jadwal kerja tim (kerjaan umum, tidak terkait pesanan). Route: `api/_lib/routes/
 
 Lampiran (maks 25 MB per file) disimpan di disk Hostinger, folder `~/packingsistem-files/todo`: di luar folder aplikasi supaya tidak terhapus saat deploy, dan di luar folder web supaya tidak punya alamat publik. Lokasinya bisa diganti lewat env `TASK_FILES_DIR`. **Jangan hapus folder ini di File Manager**, dan ikut salin kalau pindah hosting.
 
+Pengingat deadline (`api/_lib/reminders.js`): tiap 2 jam, jam 07.00-21.00 WIB, mulai 24 jam sebelum deadline sampai tugas masuk Pengecekan. Dikirim cron `resi` tiap menit lewat Web Push (`sw.js`, `js/reminder.js`); kuncinya dibuat otomatis di tabel `push_config` (`migration-jadwal-deadline.sql`).
+
 ## Hosting: Hostinger (sejak 16 Des 2026)
 
 Website sekarang jalan di **Hostinger** (Web App Node.js) dengan domain **packingsistem.my.id**. Alamat lama `packingsistem.vercel.app` hanya mengalihkan ke domain baru (lihat `redirects` di `vercel.json`). Database tetap Supabase, jadi tidak ada data yang dipindah.

@@ -87,10 +87,19 @@ const log = (obj) => console.log(JSON.stringify({ at: new Date().toISOString(), 
 // Gagal yang tandanya kurir lagi membatasi / susah dihubungi (bukan sekadar "resi belum ada riwayat").
 const BLOCKED_RE = /HTTP (403|429|5\d\d)|non-JSON|timeout|Gagal menghubungi|fetch failed/i;
 
+// Pengingat deadline To-Do List (api/_lib/reminders.js mengatur jam & jarak 2 jamnya). Gagal di sini tidak
+// boleh mengganggu cek resi.
+async function remind() {
+  try {
+    const r = await require('../api/_lib/reminders').runReminders();
+    if (r.tasks) log({ job: 'reminders', ...r });
+  } catch (e) { log({ job: 'reminders', error: e.message }); }
+}
+
 async function jobResi() {
   const now = Date.now();
   const state = readState();
-  const warm = await keepWarm(); // selalu, termasuk di luar jam cek cepat
+  const [warm] = await Promise.all([keepWarm(), remind()]); // selalu, termasuk di luar jam cek cepat
   if (state.runningSince && now - state.runningSince < HARD_LIMIT_MS) return log({ job: 'resi', skipped: 'run sebelumnya masih jalan', warm });
 
   const wibHour = new Date(now + 7 * 3600000).getUTCHours();

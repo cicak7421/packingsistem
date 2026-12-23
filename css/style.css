@@ -1068,6 +1068,23 @@ html[data-theme="dark"] .todo-check input:checked + .todo-check-box { color: #06
 .jd-tag { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border: 1px solid var(--border); border-radius: var(--radius-xs); background: var(--card-2); color: var(--muted); font-size: 12px; font-weight: 500; }
 .jd-tag.is-late { border-color: var(--danger-line); background: var(--danger-soft); color: var(--danger); }
 .jd-tag svg { width: 12px; height: 12px; }
+.jd-tag.is-soon { border-color: var(--warn-line); background: var(--warn-soft); color: var(--warn); }
+.jd-span2 { grid-column: span 2; }
+.jd-pill svg { width: 11px; height: 11px; margin-right: 3px; vertical-align: -1px; }
+.jd-push { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); font-size: 13px; }
+.jd-push svg { flex-shrink: 0; width: 17px; height: 17px; color: var(--primary); }
+.jd-push span { flex: 1; min-width: 0; }
+.jd-push button { flex-shrink: 0; }
+.todo-remind { position: fixed; z-index: 900; right: 20px; bottom: 20px; width: 360px; max-width: calc(100vw - 32px); padding: 16px; border: 1px solid var(--border); border-left: 4px solid var(--danger); border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow-lg); animation: popIn .25s var(--ease); }
+.todo-remind-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.todo-remind ul { margin: 6px 0 12px; padding: 0; list-style: none; }
+.todo-remind li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; }
+.todo-remind li span { min-width: 0; word-break: break-word; }
+.todo-remind small { color: var(--muted); }
+.todo-remind em { flex-shrink: 0; color: var(--warn); font-style: normal; font-weight: 700; }
+.todo-remind em.is-late { color: var(--danger); }
+.todo-remind .btn { width: 100%; }
+@media (max-width: 959px) { .todo-remind { right: 16px; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); } }
 .jd-links { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; }
 .jd-links a { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; font-size: 13px; font-weight: 600; }
 .jd-links svg { width: 14px; height: 14px; flex-shrink: 0; }

@@ -1,5 +1,6 @@
 // File Excel To-Do List admin (dipakai routes/jadwal.js, GET /export).
 // Sheet "Ringkasan": rekap per orang. Sheet "Detail Tugas": satu baris per tugas.
+const { span } = require('./reminders');
 const WIB_MS = 7 * 3600e3;
 const TAHAP = { belum: 'Penugasan', proses: 'Pengerjaan', cek: 'Pengecekan', selesai: 'Selesai' };
 const PRIORITAS = { rendah: 'Rendah', normal: 'Normal', penting: 'Penting' };
@@ -19,8 +20,16 @@ function percent(t) {
   const ck = t.checklist || [];
   return ck.length ? 10 + Math.round((70 * ck.filter((c) => c.done).length) / ck.length) : 50;
 }
-const isLate = (t, today) => (t.status === 'selesai' ? !!t.done_at && wibDay(t.done_at) > t.tanggal : t.tanggal < today);
+// Batas waktu = deadline. Tugas tanpa deadline dianggap harus beres di tanggalnya.
+function isLate(t, today) {
+  if (t.deadline) return (t.status === 'selesai' ? Date.parse(t.done_at) : Date.now()) > Date.parse(t.deadline);
+  return t.status === 'selesai' ? !!t.done_at && wibDay(t.done_at) > t.tanggal : t.tanggal < today;
+}
 function ketepatan(t, today) {
+  if (t.deadline && isLate(t, today)) {
+    const over = span((t.status === 'selesai' ? Date.parse(t.done_at) : Date.now()) - Date.parse(t.deadline));
+    return t.status === 'selesai' ? `Selesai, telat ${over}` : `Belum selesai, lewat ${over}`;
+  }
   if (t.status === 'selesai') return isLate(t, today) ? `Selesai, telat ${daysBetween(t.tanggal, wibDay(t.done_at))} hari` : 'Selesai tepat waktu';
   return isLate(t, today) ? `Belum selesai, lewat ${daysBetween(t.tanggal, today)} hari` : 'Belum jatuh tempo';
 }
@@ -70,13 +79,13 @@ async function buildExport(rows, { from, to, orang, today }) {
 
   // ---------- Detail ----------
   const ws = wb.addWorksheet('Detail Tugas');
-  const COLS = [['Nama', 20], ['Tanggal', 12], ['Jam', 8], ['Tugas', 38], ['Keterangan', 46], ['Kategori', 16], ['Prioritas', 11], ['Tahap', 13], ['Progress', 10],
+  const COLS = [['Nama', 20], ['Tanggal Mulai', 13], ['Jam', 8], ['Deadline', 17], ['Tugas', 38], ['Keterangan', 46], ['Kategori', 16], ['Prioritas', 11], ['Tahap', 13], ['Progress', 10],
     ['Ketepatan Waktu', 28], ['Mulai Dikerjakan', 17], ['Masuk Pengecekan', 17], ['Selesai', 17], ['Checklist', 34], ['Link', 40], ['Lampiran', 30]];
   ws.columns = COLS.map(([, width]) => ({ width }));
   header(ws, COLS.map(([t]) => t));
   tasks.forEach((t) => {
     const row = ws.addRow([
-      name(t), day(t.tanggal), t.jam || '', t.judul, t.deskripsi || '', t.kategori, PRIORITAS[t.prioritas] || t.prioritas, TAHAP[t.status] || t.status, percent(t) / 100,
+      name(t), day(t.tanggal), t.jam || '', wibTime(t.deadline), t.judul, t.deskripsi || '', t.kategori, PRIORITAS[t.prioritas] || t.prioritas, TAHAP[t.status] || t.status, percent(t) / 100,
       ketepatan(t, today), stageAt(t, 'proses'), stageAt(t, 'cek'), t.status === 'selesai' ? wibTime(t.done_at) : null,
       (t.checklist || []).map((c) => `[${c.done ? 'x' : ' '}] ${c.text}`).join('\n'),
       (t.links || []).map((l) => (l.label ? `${l.label}: ${l.url}` : l.url)).join('\n'),
@@ -84,10 +93,10 @@ async function buildExport(rows, { from, to, orang, today }) {
     ]);
     row.eachCell({ includeEmpty: true }, (c) => { c.font = FONT; c.alignment = { vertical: 'top', wrapText: true }; });
     row.getCell(2).numFmt = 'dd/mm/yyyy';
-    row.getCell(9).numFmt = '0%';
-    [11, 12, 13].forEach((i) => { row.getCell(i).numFmt = 'dd/mm/yyyy hh:mm'; });
+    row.getCell(10).numFmt = '0%';
+    [4, 12, 13, 14].forEach((i) => { row.getCell(i).numFmt = 'dd/mm/yyyy hh:mm'; });
     const tint = isLate(t, today) ? 'FFFDE2E1' : t.status === 'selesai' ? 'FFE2F3EA' : null; // merah muda = terlambat, hijau = selesai
-    if (tint) [8, 10].forEach((i) => { row.getCell(i).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: tint } }; });
+    if (tint) [9, 11].forEach((i) => { row.getCell(i).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: tint } }; });
   });
   if (tasks.length) ws.autoFilter = { from: 'A1', to: { row: tasks.length + 1, column: COLS.length } };
   else ws.addRow(['Tidak ada tugas di periode ini.']).font = FONT;

@@ -39,7 +39,17 @@
   const STAGES = Object.keys(STATUS);
   const PRIO = { rendah: 'Rendah', normal: 'Normal', penting: 'Penting' };
   const ULANG = { tidak: 'Tidak berulang', harian: 'Setiap hari', mingguan: 'Setiap minggu', bulanan: 'Setiap bulan' };
-  const isLate = (t) => t.status !== 'selesai' && t.tanggal < state.today;
+  // Terlambat = lewat deadline. Tugas tanpa deadline dianggap harus beres di tanggalnya.
+  const isLate = (t) => t.status !== 'selesai' && (t.deadline ? Date.parse(t.deadline) < Date.now() : t.tanggal < state.today);
+  const isRunning = (t) => t.status !== 'selesai' && t.tanggal < state.today && !isLate(t); // sudah mulai, deadline belum lewat
+  const isToday = (t) => t.tanggal === state.today || isRunning(t);
+  const local = (iso) => new Date(Date.parse(iso) + 7 * 3600e3).toISOString().slice(0, 16); // jam WIB untuk input datetime-local
+  function timeLeft(iso) {
+    const ms = Date.parse(iso) - Date.now();
+    const m = Math.max(1, Math.round(Math.abs(ms) / 60000));
+    const txt = m < 60 ? m + ' menit' : m < 48 * 60 ? Math.floor(m / 60) + ' jam' : Math.floor(m / 1440) + ' hari';
+    return ms >= 0 ? txt + ' lagi' : 'lewat ' + txt;
+  }
 
   // ---------- Kerangka halaman ----------
   function build() {
@@ -56,6 +66,7 @@
         <div class="stat-card stat-warn stat-card-click" data-act="stat" data-v="nanti"><div class="stat-value" id="jdNext">-</div><div class="stat-label">Akan Datang</div></div>
         <div class="stat-card stat-ok stat-card-click" data-act="stat" data-v="selesai"><div class="stat-value" id="jdDone">-</div><div class="stat-label">Selesai Hari Ini</div></div>
       </div>
+      <div id="jdPush"></div>
       <div id="jdProg"></div>
       <div class="card">
         <div class="jd-bar">
@@ -137,13 +148,16 @@
       if (state.status === 'aktif' ? t.status === 'selesai' : state.status !== 'semua' && t.status !== state.status) return false;
       if (state.orang === '-' ? t.orang : state.orang && t.orang !== state.orang) return false;
       if (state.kategori && t.kategori !== state.kategori) return false;
-      if ((a && t.tanggal < a) || (b && t.tanggal > b)) return false;
+      if (!ignoreDate && state.periode === 'telat') { if (!isLate(t)) return false; }
+      else if (!ignoreDate && state.periode === 'hari') { if (!isToday(t)) return false; }
+      else if ((a && t.tanggal < a) || (b && t.tanggal > b)) return false;
       const hay = [t.judul, t.deskripsi, t.orang, t.kategori, ...t.checklist.map((c) => c.text), ...t.links.map((l) => l.label + ' ' + l.url), ...t.files.map((f) => f.name)];
       return !state.q || hay.some((s) => String(s || '').toLowerCase().includes(state.q));
     });
   }
   const PR = { penting: 0, normal: 1, rendah: 2 };
-  const byOrder = (x, y) => (x.status === 'selesai') - (y.status === 'selesai') || x.tanggal.localeCompare(y.tanggal) || PR[x.prioritas] - PR[y.prioritas] || (x.jam || '99').localeCompare(y.jam || '99') || x.id - y.id;
+  const dueKey = (t) => (t.deadline ? local(t.deadline) : t.tanggal + 'T23:59'); // deadline terdekat di atas
+  const byOrder = (x, y) => (x.status === 'selesai') - (y.status === 'selesai') || dueKey(x).localeCompare(dueKey(y)) || PR[x.prioritas] - PR[y.prioritas] || (x.jam || '99').localeCompare(y.jam || '99') || x.id - y.id;
 
   // ---------- Lampiran ----------
   // File tidak punya alamat publik: diambil lewat API memakai login admin, lalu dibuka dari memori browser.
@@ -194,13 +208,13 @@
   function render() {
     const open = state.tasks.filter((t) => t.status !== 'selesai');
     const late = open.filter(isLate).length;
-    const todayCount = open.filter((t) => t.tanggal === state.today).length;
+    const todayCount = open.filter(isToday).length;
     if (state.loaded) {
       $('jdLate').textContent = late;
       $('jdToday').textContent = todayCount;
       $('jdNext').textContent = open.filter((t) => t.tanggal > state.today).length;
       $('jdDone').textContent = state.tasks.filter((t) => t.done_at && wib(Date.parse(t.done_at)) === state.today).length;
-      if (typeof setNavBadge === 'function') setNavBadge('jadwal', late + todayCount);
+      if (typeof setNavBadge === 'function') setNavBadge('jadwal', open.filter((t) => isLate(t) || isToday(t)).length);
     }
     const cal = state.view === 'kalender';
     if (state.loaded) $('jdSub').textContent = state.all ? 'Jadwal kerja tim per tanggal dan per orang. Akun kamu bisa melihat tugas semua orang.' : 'Jadwal kerja kamu. Di sini hanya ada tugas milikmu sendiri.';
@@ -220,6 +234,18 @@
     renderProgress();
     $('jdBody').innerHTML = cal ? calendar() : list(filtered());
     loadThumbs($('jdBody'));
+  }
+
+  // ---------- Notifikasi deadline (js/reminder.js) ----------
+  async function renderPush() {
+    const s = window.todoPush ? await window.todoPush.state().catch(() => 'unsupported') : 'unsupported';
+    const row = (t, btn) => `<div class="jd-push">${icon(I.clock)}<span>${t}</span>${btn || ''}</div>`;
+    $('jdPush').innerHTML = {
+      off: row('<b>Pengingat deadline tiap 2 jam.</b> Nyalakan supaya notifikasinya tetap masuk walau website ini tidak dibuka.', '<button type="button" class="btn btn-sm" data-act="pushOn">Nyalakan Notifikasi</button>'),
+      on: row('Notifikasi deadline aktif di perangkat ini.', '<button type="button" class="btn-ghost" data-act="pushOff">Matikan</button>'),
+      denied: row('Notifikasi diblokir di browser ini. Klik ikon di kiri alamat website, lalu izinkan Notifikasi. Popup pengingat di dalam website tetap muncul.'),
+      unsupported: row('Browser ini tidak mendukung notifikasi. Popup pengingat tetap muncul selama website dibuka.'),
+    }[s];
   }
 
   // ---------- Progress ----------
@@ -250,8 +276,8 @@
   function progressTasks() {
     const t = state.today;
     const [a, b] = state.prog === 'hari' ? [t, t] : state.prog === 'minggu' ? [weekStart(t), addDays(weekStart(t), 6)] : [t.slice(0, 8) + '01', monthEnd(t)];
-    // Tugas terlambat dari periode sebelumnya tetap dihitung karena masih harus dikerjakan.
-    return state.tasks.filter((x) => (x.tanggal >= a && x.tanggal <= b) || (isLate(x) && x.tanggal < a));
+    // Tugas dari periode sebelumnya yang belum selesai tetap dihitung karena masih harus dikerjakan.
+    return state.tasks.filter((x) => (x.tanggal >= a && x.tanggal <= b) || (x.status !== 'selesai' && x.tanggal < a));
   }
   function donut(ts) {
     const R = 54;
@@ -325,7 +351,7 @@
     const perPerson = state.view === 'orang';
     const groups = new Map();
     tasks.sort(byOrder).forEach((t) => {
-      const key = perPerson ? t.orang : isLate(t) ? 'telat' : t.tanggal;
+      const key = perPerson ? t.orang : isLate(t) ? 'telat' : isRunning(t) ? state.today : t.tanggal;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(t);
     });
@@ -345,8 +371,10 @@
     const open = state.open.has(t.id);
     const done = t.status === 'selesai';
     const perPerson = state.view === 'orang';
+    const soon = t.deadline && !done && !isLate(t) && Date.parse(t.deadline) - Date.now() < 86400e3;
     const meta = [
-      perPerson || isLate(t) ? `<span class="jd-tag${isLate(t) ? ' is-late' : ''}">${esc(fmt(t.tanggal, { weekday: 'short', day: 'numeric', month: 'short' }))}</span>` : '',
+      t.deadline ? `<span class="jd-tag jd-dl${done ? '' : isLate(t) ? ' is-late' : soon ? ' is-soon' : ''}">${icon(I.clock)}Deadline ${esc(clock(t.deadline))}${done ? '' : ` <b>${timeLeft(t.deadline)}</b>`}</span>` : '',
+      perPerson || isLate(t) || isRunning(t) ? `<span class="jd-tag${isLate(t) && !t.deadline ? ' is-late' : ''}">${t.deadline ? 'Mulai ' : ''}${esc(fmt(t.tanggal, { weekday: 'short', day: 'numeric', month: 'short' }))}</span>` : '',
       t.jam ? `<span class="jd-tag">${icon(I.clock)}${esc(t.jam)}</span>` : '',
       `<span class="todo-kat">${esc(t.kategori)}</span>`,
       t.prioritas === 'penting' ? '<span class="badge badge-danger">Penting</span>' : t.prioritas === 'rendah' ? '<span class="badge badge-muted">Prioritas rendah</span>' : '',
@@ -382,7 +410,11 @@
   function calendar() {
     const start = gridStart();
     const byDay = {};
-    filtered(true).sort(byOrder).forEach((t) => { (byDay[t.tanggal] = byDay[t.tanggal] || []).push(t); });
+    filtered(true).sort(byOrder).forEach((t) => { 
+      // Tugas muncul di tanggal mulainya, dan sekali lagi di tanggal deadline kalau beda hari.
+      const end = t.deadline ? local(t.deadline).slice(0, 10) : t.tanggal;
+      new Set([t.tanggal, end]).forEach((d) => (byDay[d] = byDay[d] || []).push(t));
+    });
     let cells = '';
     for (let i = 0; i < 42; i++) {
       const d = addDays(start, i);
@@ -390,7 +422,7 @@
       const ts = byDay[d] || [];
       cells += `<button type="button" class="jd-day${d.slice(0, 7) !== state.month ? ' is-out' : ''}${d === state.today ? ' is-today' : ''}${d === state.day ? ' is-sel' : ''}" data-act="day" data-v="${d}" aria-label="${esc(longDate(d))}, ${ts.length} tugas">
         <span class="jd-day-num">${Number(d.slice(8))}</span>
-        ${ts.slice(0, 3).map((t) => `<span class="jd-pill${t.status === 'selesai' ? ' is-done' : isLate(t) || t.prioritas === 'penting' ? ' is-hot' : ''}">${esc((t.orang ? t.orang.split(' ')[0] + ': ' : '') + t.judul)}</span>`).join('')}
+        ${ts.slice(0, 3).map((t) => `<span class="jd-pill${t.status === 'selesai' ? ' is-done' : isLate(t) || t.prioritas === 'penting' ? ' is-hot' : ''}">${t.deadline && local(t.deadline).slice(0, 10) === d ? icon(I.clock) : ''}${esc((t.orang ? t.orang.split(' ')[0] + ': ' : '') + t.judul)}</span>`).join('')}
         ${ts.length > 3 ? `<span class="jd-more">+${ts.length - 3} lagi</span>` : ''}${ts.length ? `<span class="jd-dot">${ts.length}</span>` : ''}</button>`;
     }
     const sel = byDay[state.day] || [];
@@ -455,6 +487,7 @@
     tasks.forEach((t, n) => {
       if (t.tanggal !== last) { out.push('', `_${longDate(t.tanggal)}_`); last = t.tanggal; }
       out.push(`${n + 1}. ${t.judul}${t.jam ? ` (jam ${t.jam})` : ''}${t.prioritas === 'penting' ? ' *PENTING*' : ''}${t.status === 'selesai' ? ' (selesai)' : ''}`);
+      if (t.deadline) out.push(`Deadline: ${clock(t.deadline)}`);
       if (t.deskripsi) out.push(t.deskripsi);
       t.checklist.forEach((c) => out.push(`- ${c.text}${c.done ? ' (selesai)' : ''}`));
       t.links.forEach((l) => out.push(`${l.label ? l.label + ': ' : ''}${l.url}`));
@@ -526,8 +559,20 @@
     file: (el) => { const f = state.tasks.flatMap((t) => t.files).find((x) => x.id === el.dataset.file); if (f) openFile(f); },
     copy: (el) => copy(shareText(el.dataset.title, el.dataset.ids.split(',').map(find).filter(Boolean))),
     edit: (el) => openForm(find(el.dataset.id)),
-    dup: (el) => openForm({ ...find(el.dataset.id), id: null, files: [], status: 'belum' }),
-    tomorrow: (el) => patch(el.dataset.id, { tanggal: addDays(state.today, 1) }, 'Tugas dipindah ke besok.'),
+    dup: (el) => { const t = find(el.dataset.id); openForm({ ...t, id: null, files: [], status: 'belum', deadline: undefined, tanggal: t.tanggal < state.today ? state.today : t.tanggal }); },
+    tomorrow: (el) => {
+      const t = find(el.dataset.id);
+      const tanggal = addDays(state.today, 1);
+      const dl = t.deadline ? local(t.deadline) : '';
+      const moved = dl && dl.slice(0, 10) < tanggal; // deadline yang jatuh sebelum besok ikut pindah, jamnya tetap
+      patch(t.id, { tanggal, ...(moved ? { deadline: tanggal + dl.slice(10) } : {}) }, moved ? 'Tugas dan deadline-nya dipindah ke besok.' : 'Tugas dipindah ke besok.');
+    },
+    pushOn: async (el) => {
+      el.disabled = true;
+      try { const r = await window.todoPush.enable(); say(r.sent ? 'Notifikasi aktif. Contohnya baru saja dikirim ke perangkat ini.' : 'Notifikasi tersimpan, tapi contohnya gagal dikirim. Coba nyalakan lagi.', r.sent ? 'ok' : 'err'); } catch (e) { say(e.message || 'Notifikasi gagal dinyalakan', 'err'); }
+      renderPush();
+    },
+    pushOff: async (el) => { el.disabled = true; try { await window.todoPush.disable(); say('Notifikasi dimatikan di perangkat ini.', 'ok'); } catch (e) { say('Notifikasi gagal dimatikan', 'err'); } renderPush(); },
     del: async (el) => {
       const t = find(el.dataset.id);
       if (!t || !confirm(`Hapus tugas "${t.judul}"?\n\nTugas dan lampirannya terhapus permanen.`)) return;
@@ -603,6 +648,11 @@
   let form = null; // { id, keep: [lampiran tersimpan], fresh: [{ file, thumb, url }], dirty, busy }
   let overlay = null;
   function options(obj, v) { return Object.entries(obj).map(([k, l]) => `<option value="${k}"${k === v ? ' selected' : ''}>${l}</option>`).join(''); }
+  // Deadline bawaan: jam 17.00 di tanggal mulai. Kalau hari ini sudah lewat jam 16.00, jadi besok.
+  function defaultDeadline(tanggal) {
+    const n = local(new Date().toISOString());
+    return (tanggal === n.slice(0, 10) && n.slice(11) >= '16:00' ? addDays(tanggal, 1) : tanggal) + 'T17:00';
+  }
   const linkRow = (l) => `<div class="jd-row"><input type="text" class="jdf-url" inputmode="url" maxlength="2000" placeholder="https://..." aria-label="Alamat link" value="${esc(l.url || '')}"><input type="text" class="jdf-label" maxlength="80" placeholder="Nama link (opsional)" aria-label="Nama link" value="${esc(l.label || '')}"><button type="button" class="modal-close" data-f="rm" aria-label="Hapus link">&times;</button></div>`;
   const ckRow = (c) => `<div class="jd-row"><input type="text" class="jdf-ck" maxlength="200" placeholder="Langkah pekerjaan" aria-label="Isi checklist" data-done="${c.done ? 1 : ''}" value="${esc(c.text || '')}"><button type="button" class="modal-close" data-f="rm" aria-label="Hapus langkah">&times;</button></div>`;
 
@@ -617,8 +667,9 @@
       <label for="jdfJudul">Tugas *</label><input id="jdfJudul" type="text" maxlength="200" placeholder="Contoh: Upload 10 produk baru ke Shopee" value="${esc(v.judul)}">
       <div class="jd-form-grid">
         <div><label for="jdfOrang">Dikerjakan oleh</label><input id="jdfOrang" type="text" maxlength="60" list="jdfPeople" autocomplete="off" placeholder="Pilih atau ketik nama" value="${esc(state.all ? v.orang : state.me)}"${state.all ? '' : ' disabled'}><datalist id="jdfPeople">${state.people.map((p) => `<option value="${esc(p)}">`).join('')}</datalist></div>
-        <div><label for="jdfTanggal">Tanggal *</label><input id="jdfTanggal" type="date" value="${esc(v.tanggal)}"></div>
-        <div><label for="jdfJam">Jam <span class="hint">Opsional</span></label><input id="jdfJam" type="time" value="${esc(v.jam || '')}"></div>
+        <div><label for="jdfTanggal">Tanggal mulai *</label><input id="jdfTanggal" type="date" value="${esc(v.tanggal)}"></div>
+        <div><label for="jdfJam">Jam mulai <span class="hint">Opsional</span></label><input id="jdfJam" type="time" value="${esc(v.jam || '')}"></div>
+        <div class="jd-span2"><label for="jdfDeadline">Deadline <span class="hint">Diingatkan tiap 2 jam mulai 24 jam sebelumnya</span></label><input id="jdfDeadline" type="datetime-local" value="${esc(v.deadline ? local(v.deadline) : v.id ? '' : defaultDeadline(v.tanggal))}"></div>
         <div><label for="jdfKategori">Kategori</label><select id="jdfKategori">${state.kategoriList.map((k) => `<option${k === v.kategori ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select></div>
         <div><label for="jdfPrioritas">Prioritas</label><select id="jdfPrioritas">${options(PRIO, v.prioritas)}</select></div>
         <div><label for="jdfUlang">Ulangi</label><select id="jdfUlang">${options(ULANG, v.ulang)}</select></div>
@@ -635,6 +686,16 @@
     document.body.appendChild(overlay);
     drawFiles();
     overlay.addEventListener('input', () => { form.dirty = true; });
+    // Tanggal mulai diganti: deadline ikut kalau belum diubah sendiri, atau kalau jadi lebih awal dari tanggal mulai.
+    let ownDeadline = !!v.id;
+    $('jdfDeadline').addEventListener('input', () => { ownDeadline = true; });
+    $('jdfTanggal').addEventListener('change', () => {
+      const d = $('jdfTanggal').value;
+      const dl = $('jdfDeadline').value;
+      if (!d || (!dl && ownDeadline)) return;
+      if (!ownDeadline) $('jdfDeadline').value = defaultDeadline(d);
+      else if (dl.slice(0, 10) < d) $('jdfDeadline').value = d + dl.slice(10);
+    });
     let downOnScrim = false;
     overlay.addEventListener('mousedown', (e) => { downOnScrim = e.target === overlay; });
     overlay.addEventListener('click', (e) => {
@@ -714,13 +775,14 @@
   async function save() {
     if (form.busy) return;
     const body = {
-      judul: $('jdfJudul').value.trim(), orang: $('jdfOrang').value, tanggal: $('jdfTanggal').value, jam: $('jdfJam').value,
+      judul: $('jdfJudul').value.trim(), orang: $('jdfOrang').value, tanggal: $('jdfTanggal').value, jam: $('jdfJam').value, deadline: $('jdfDeadline').value.slice(0, 16),
       kategori: $('jdfKategori').value, prioritas: $('jdfPrioritas').value, ulang: $('jdfUlang').value, deskripsi: $('jdfDesk').value,
       links: [...overlay.querySelectorAll('#jdfLinks .jd-row')].map((r) => ({ url: r.querySelector('.jdf-url').value.trim(), label: r.querySelector('.jdf-label').value.trim() })).filter((l) => l.url),
       checklist: [...overlay.querySelectorAll('.jdf-ck')].map((i) => ({ text: i.value.trim(), done: !!i.dataset.done })).filter((c) => c.text),
     };
     if (!body.judul) { showMsg('Isi tugasnya dulu.'); $('jdfJudul').focus(); return; }
-    if (!body.tanggal) { showMsg('Pilih tanggalnya dulu.'); $('jdfTanggal').focus(); return; }
+    if (!body.tanggal) { showMsg('Pilih tanggal mulainya dulu.'); $('jdfTanggal').focus(); return; }
+    if (body.deadline && body.deadline.slice(0, 10) < body.tanggal) { showMsg('Deadline tidak boleh sebelum tanggal mulai.'); $('jdfDeadline').focus(); return; }
     const btn = $('jdfSave');
     form.busy = true; btn.disabled = true; btn.textContent = 'Menyimpan...'; showMsg('');
     try {
@@ -758,7 +820,9 @@
   }
 
   build();
-  window.initJadwal = function () { render(); load(); };
+  window.initJadwal = function () { render(); load(); renderPush(); };
+  // Sisa waktu deadline diperbarui tiap menit.
+  visibleInterval(() => { if (state.loaded && panel.style.display !== 'none' && !document.querySelector('.modal-overlay[role], .jd-form')) render(); }, 60000);
   // Halaman dibuka langsung di ?tab=jadwal: showPanel() sudah jalan sebelum file ini dimuat.
   if (panel.style.display !== 'none') window.initJadwal();
 })();

@@ -6,6 +6,7 @@ const path = require('path');
 const multer = require('multer');
 const supabase = require('../supabase');
 const { requireAuth } = require('../auth');
+const reminders = require('../reminders');
 
 // ---------- To-Do List admin ----------
 // Jadwal kerja tim (umum, tidak terkait pesanan / resi). KHUSUS ADMIN, dengan dua tingkat:
@@ -13,7 +14,7 @@ const { requireAuth } = require('../auth');
 //   - admin lain: hanya tugas yang orang_id-nya akun dia sendiri. Tugas orang lain dijawab 404.
 // Role dicek ulang ke database di setiap request (bukan dari isi token), jadi akun yang
 // dicabut role adminnya atau dinonaktifkan langsung kehilangan akses.
-// Tabel: migration-jadwal-admin.sql, -progress.sql, -akses.sql.
+// Tabel: migration-jadwal-admin.sql, -progress.sql, -akses.sql, -deadline.sql.
 
 const router = express.Router();
 const TABLE = 'admin_tasks';
@@ -101,6 +102,14 @@ function readBody(b) {
     if (b.jam && !/^([01]\d|2[0-3]):[0-5]\d$/.test(b.jam)) throw new BadInput('Jam tidak valid');
     out.jam = b.jam || null;
   }
+  if ('deadline' in b) { // "YYYY-MM-DDTHH:MM" jam WIB
+    if (!b.deadline) out.deadline = null;
+    else {
+      const m = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):([0-5]\d)$/.exec(String(b.deadline));
+      if (!m || !isDate(m[1])) throw new BadInput('Deadline tidak valid');
+      out.deadline = new Date(b.deadline + ':00+07:00').toISOString();
+    }
+  }
   if ('kategori' in b) out.kategori = pick(b.kategori, KATEGORI, 'Kategori tidak valid');
   if ('prioritas' in b) out.prioritas = pick(b.prioritas, PRIORITAS, 'Prioritas tidak valid');
   if ('status' in b) out.status = pick(b.status, STATUS, 'Status tidak valid');
@@ -133,6 +142,10 @@ async function resolvePerson(name, me) {
   if (found.length > 1) throw new BadInput(`Ada ${found.length} akun bernama "${name}". Ketik username-nya supaya tidak tertukar.`);
   if (found.length) return { orang: String(found[0].full_name).trim(), orang_id: found[0].id };
   return { orang: (await loadPeople(me)).find(same) || name, orang_id: null };
+}
+const wibDay = (iso) => new Date(Date.parse(iso) + 7 * 3600e3).toISOString().slice(0, 10);
+function checkDeadline(deadline, tanggal) {
+  if (deadline && wibDay(deadline) < tanggal) throw new BadInput('Deadline tidak boleh sebelum tanggal mulai');
 }
 const canSee = (t, me) => me.all || t.orang_id === me.id;
 // Tugas pemberian orang lain tidak bisa diedit / dihapus oleh yang mengerjakan: cuma tahap, centang checklist, dan tambah lampiran.
@@ -215,7 +228,7 @@ router.get('/', wrap(async (req, res) => {
   }
   const tasks = [...open.data, ...done.data].map((t) => ({
     id: t.id, judul: t.judul, deskripsi: t.deskripsi, orang: t.orang, tanggal: t.tanggal, jam: t.jam, kategori: t.kategori,
-    prioritas: t.prioritas, status: t.status, ulang: t.ulang, links: t.links || [], checklist: t.checklist || [], files: t.files || [], done_at: t.done_at, created_at: t.created_at, riwayat: t.riwayat || [],
+    prioritas: t.prioritas, status: t.status, ulang: t.ulang, links: t.links || [], checklist: t.checklist || [], files: t.files || [], done_at: t.done_at, created_at: t.created_at, deadline: t.deadline || null, riwayat: t.riwayat || [],
     can_edit: canEdit(t, me),
   }));
   res.json({ ready: true, tasks, people, kategori: KATEGORI, today, all: me.all, me: me.name });
@@ -253,6 +266,25 @@ router.get('/export', wrap(async (req, res) => {
   res.send(buffer);
 }));
 
+// Pengingat deadline untuk akun yang sedang masuk. ?key=1 = sekalian kunci untuk menyalakan notifikasi browser.
+router.get('/reminders', wrap(async (req, res) => {
+  res.json({ items: await reminders.dueFor(req.me.id), ...(req.query.key ? { push_key: (await reminders.vapidKeys()).public_key } : {}) });
+}));
+router.post('/push', wrap(async (req, res) => {
+  const { subscription: s, test } = req.body || {};
+  if (!reminders.validSub(s)) throw new BadInput('Browser ini belum didukung untuk notifikasi');
+  const row = { endpoint: s.endpoint, user_id: req.me.id, p256dh: s.keys.p256dh, auth: s.keys.auth };
+  const { error } = await supabase.from('push_subs').upsert(row, { onConflict: 'endpoint' });
+  if (error) throw error;
+  const sent = test ? await reminders.sendTo([row], { title: 'Notifikasi deadline aktif', body: 'Tugas yang mendekati deadline akan diingatkan tiap 2 jam di perangkat ini.' }) : null;
+  res.json({ ok: true, sent });
+}));
+router.delete('/push', wrap(async (req, res) => {
+  const { error } = await supabase.from('push_subs').delete().eq('endpoint', String((req.body || {}).endpoint || '')).eq('user_id', req.me.id);
+  if (error) throw error;
+  res.json({ ok: true });
+}));
+
 // Isi lampiran. ?thumb=1 = gambar kecil untuk daftar.
 router.get('/files/:id', wrap(async (req, res) => {
   const { id } = req.params;
@@ -273,6 +305,7 @@ router.get('/files/:id', wrap(async (req, res) => {
 router.post('/', wrap(async (req, res) => {
   const row = readBody({ judul: '', tanggal: '', ...(req.body || {}) });
   Object.assign(row, await resolvePerson(row.orang, req.me));
+  checkDeadline(row.deadline, row.tanggal);
   row.ulang_tgl = Number(row.tanggal.slice(8));
   row.created_by = req.user.id;
   if (row.status === 'selesai') { row.done_at = new Date().toISOString(); row.done_by = req.user.id; }
@@ -301,6 +334,9 @@ router.patch('/:id', wrap(async (req, res) => {
     else Object.assign(patch, await resolvePerson(patch.orang, req.me));
   }
   if (patch.tanggal && patch.tanggal !== cur.tanggal) patch.ulang_tgl = Number(patch.tanggal.slice(8));
+  if ('deadline' in patch || patch.tanggal) checkDeadline('deadline' in patch ? patch.deadline : cur.deadline, patch.tanggal || cur.tanggal);
+  // Deadline diganti = hitungan pengingatnya mulai dari awal lagi.
+  if ('deadline' in patch && Date.parse(patch.deadline) !== Date.parse(cur.deadline)) patch.reminded_at = null;
   let removed = [];
   if (Array.isArray(b.keep_files)) { // lampiran lama yang dipertahankan; sisanya dihapus
     patch.files = (cur.files || []).filter((f) => b.keep_files.includes(f.id));
@@ -324,11 +360,13 @@ router.patch('/:id', wrap(async (req, res) => {
   let next = null;
   const t = updated && updated[0];
   if (finishing && t && t.ulang !== 'tidak' && !t.next_id) {
+    const tanggal = nextDate(t.tanggal, t.ulang, t.ulang_tgl);
+    const shift = Date.parse(tanggal) - Date.parse(t.tanggal); // deadline ikut mundur sejauh tanggalnya
     const row = {
       judul: t.judul, deskripsi: t.deskripsi, orang: t.orang, orang_id: t.orang_id, jam: t.jam, kategori: t.kategori, prioritas: t.prioritas,
       ulang: t.ulang, ulang_tgl: t.ulang_tgl, links: t.links, files: t.files,
       checklist: (t.checklist || []).map((c) => ({ ...c, done: false })),
-      tanggal: nextDate(t.tanggal, t.ulang, t.ulang_tgl), created_by: t.created_by,
+      tanggal, deadline: t.deadline ? new Date(Date.parse(t.deadline) + shift).toISOString() : null, created_by: t.created_by,
     };
     const { data: n, error: nErr } = await supabase.from(TABLE).insert(row).select('id, tanggal').single();
     if (nErr) throw nErr;

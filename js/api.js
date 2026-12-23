@@ -208,7 +208,9 @@ async function loadLateAlertBar() {
   } catch (e) { /* diamkan, bar tidak kritikal */ }
 }
 
-function logout() {
+async function logout() {
+  // Notifikasi di perangkat ini dimatikan dulu (js/reminder.js), maksimal ditunggu 1,5 detik.
+  if (window.__beforeLogout) await Promise.race([Promise.resolve(window.__beforeLogout()).catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
   clearSession();
   window.location.href = '/login.html';
 }

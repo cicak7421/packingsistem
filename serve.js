@@ -73,6 +73,7 @@ function sendHtml(res, name) {
   res.sendFile(path.join(ROOT, name));
 }
 app.get('/', (req, res) => sendHtml(res, 'index.html'));
+app.get('/sw.js', (req, res) => sendHtml(res, 'sw.js')); // service worker notifikasi: harus di alamat utama dan selalu versi terbaru
 app.get('/:file', (req, res, next) => (HTML_FILES.has(req.params.file) ? sendHtml(res, req.params.file) : next()));
 
 // js/ & css/ aman di-cache setahun: alamatnya ikut berubah (?v=hash dari `npm run stamp`) tiap isinya berubah.
