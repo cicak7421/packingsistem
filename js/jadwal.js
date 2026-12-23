@@ -33,9 +33,10 @@
 
   const state = {
     view: 'daftar', status: 'aktif', periode: 'semua', from: '', to: '', orang: '', kategori: '', q: '', // view: daftar | orang | kalender
-    month: now().slice(0, 7), day: now(), today: now(), tasks: [], people: [], kategoriList: [], open: new Set(), ready: true, loaded: false, seq: 0,
+    month: now().slice(0, 7), day: now(), today: now(), tasks: [], people: [], kategoriList: [], open: new Set(), ready: true, loaded: false, seq: 0, prog: 'minggu',
   };
-  const STATUS = { belum: 'Belum', proses: 'Dikerjakan', selesai: 'Selesai' };
+  const STATUS = { belum: 'Penugasan', proses: 'Pengerjaan', cek: 'Pengecekan', selesai: 'Selesai' };
+  const STAGES = Object.keys(STATUS);
   const PRIO = { rendah: 'Rendah', normal: 'Normal', penting: 'Penting' };
   const ULANG = { tidak: 'Tidak berulang', harian: 'Setiap hari', mingguan: 'Setiap minggu', bulanan: 'Setiap bulan' };
   const isLate = (t) => t.status !== 'selesai' && t.tanggal < state.today;
@@ -55,6 +56,7 @@
         <div class="stat-card stat-warn stat-card-click" data-act="stat" data-v="nanti"><div class="stat-value" id="jdNext">-</div><div class="stat-label">Akan Datang</div></div>
         <div class="stat-card stat-ok stat-card-click" data-act="stat" data-v="selesai"><div class="stat-value" id="jdDone">-</div><div class="stat-label">Selesai Hari Ini</div></div>
       </div>
+      <div id="jdProg"></div>
       <div class="card">
         <div class="jd-bar">
           <div class="todo-tabs" id="jdView">
@@ -67,7 +69,7 @@
         <div class="jd-filters">
           <select id="jdOrang" aria-label="Filter orang"></select>
           <select id="jdStatus" aria-label="Filter status">
-            <option value="aktif">Belum selesai</option><option value="belum">Belum dikerjakan</option><option value="proses">Sedang dikerjakan</option><option value="selesai">Selesai</option><option value="semua">Semua status</option>
+            <option value="aktif">Belum selesai</option><option value="belum">Tahap Penugasan</option><option value="proses">Tahap Pengerjaan</option><option value="cek">Tahap Pengecekan</option><option value="selesai">Selesai</option><option value="semua">Semua status</option>
           </select>
           <select id="jdPeriode" aria-label="Filter tanggal">
             <option value="semua">Semua tanggal</option><option value="telat">Terlambat</option><option value="hari">Hari ini</option><option value="besok">Besok</option><option value="minggu">Minggu ini</option><option value="bulan">Bulan ini</option><option value="nanti">Setelah hari ini</option><option value="custom">Pilih tanggal...</option>
@@ -210,9 +212,99 @@
     $('jdReset').style.display = state.orang || state.kategori || state.q || state.status !== (cal ? 'semua' : 'aktif') || (state.periode !== 'semua' && !cal) ? '' : 'none';
     panel.querySelectorAll('#jdView button').forEach((b) => b.classList.toggle('active', b.dataset.v === state.view));
     if (!state.loaded) return;
+    renderProgress();
     $('jdBody').innerHTML = cal ? calendar() : list(filtered());
     loadThumbs($('jdBody'));
   }
+
+  // ---------- Progress ----------
+  // Persen satu tugas: Penugasan 0, Pengerjaan 50 (kalau ada checklist: 10-80 sesuai yang dicentang), Pengecekan 90, Selesai 100.
+  function percent(t) {
+    if (t.status === 'selesai') return 100;
+    if (t.status === 'cek') return 90;
+    if (t.status === 'belum') return 0;
+    return t.checklist.length ? 10 + Math.round(70 * t.checklist.filter((c) => c.done).length / t.checklist.length) : 50;
+  }
+  const average = (ts) => (ts.length ? Math.round(ts.reduce((n, t) => n + percent(t), 0) / ts.length) : 0);
+  const countBy = (ts) => STAGES.map((s) => [s, ts.filter((t) => t.status === s).length]);
+  const clock = (iso) => new Date(iso).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+  function stepper(t) {
+    const at = STAGES.indexOf(t.status);
+    // Jam terakhir masuk ke tiap tahap. Tahap yang dilewati tidak punya jam.
+    const times = { belum: t.created_at };
+    (t.riwayat || []).forEach((r) => { if (r.status !== 'belum') times[r.status] = r.at; });
+    return `<div class="jd-steps" role="group" aria-label="Tahap tugas">${STAGES.map((s, i) => {
+      const cls = i < at || t.status === 'selesai' ? 'is-past' : i === at ? 'is-now' : '';
+      const sub = s === 'belum' ? t.orang || 'Belum ada orangnya' : i <= at && times[s] ? clock(times[s]) : i <= at ? '' : 'Belum';
+      return `<button type="button" class="jd-step ${cls}" data-act="stage" data-id="${t.id}" data-v="${s}"${i === at ? ' aria-current="step"' : ''} title="Pindah ke tahap ${STATUS[s]}"><span class="jd-step-dot">${cls === 'is-past' ? icon(I.check) : i + 1}</span><b>${STATUS[s]}</b><small>${esc(sub)}</small></button>`;
+    }).join('')}</div>`;
+  }
+
+  const PROG = { hari: 'Hari Ini', minggu: 'Minggu Ini', bulan: 'Bulan Ini' };
+  function progressTasks() {
+    const t = state.today;
+    const [a, b] = state.prog === 'hari' ? [t, t] : state.prog === 'minggu' ? [weekStart(t), addDays(weekStart(t), 6)] : [t.slice(0, 8) + '01', monthEnd(t)];
+    // Tugas terlambat dari periode sebelumnya tetap dihitung karena masih harus dikerjakan.
+    return state.tasks.filter((x) => (x.tanggal >= a && x.tanggal <= b) || (isLate(x) && x.tanggal < a));
+  }
+  function donut(ts) {
+    const R = 54;
+    const C = 2 * Math.PI * R;
+    const parts = countBy(ts).filter(([, n]) => n);
+    const gap = parts.length > 1 ? 2.5 : 0;
+    let pos = 0;
+    const arcs = parts.map(([s, n]) => {
+      const len = (n / ts.length) * C;
+      const el = `<circle class="jd-arc st-${s}" cx="70" cy="70" r="${R}" stroke-dasharray="${Math.max(1, len - gap)} ${C}" stroke-dashoffset="${-pos}" data-tip="${STATUS[s]}: ${n} dari ${ts.length} tugas"/>`;
+      pos += len;
+      return el;
+    }).join('');
+    return `<div class="jd-donut"><svg viewBox="0 0 140 140" role="img" aria-label="Progress rata-rata ${average(ts)} persen"><circle class="jd-track" cx="70" cy="70" r="${R}"/><g transform="rotate(-90 70 70)">${arcs}</g></svg><div class="jd-donut-mid"><b>${average(ts)}%</b><span>progress</span></div></div>`;
+  }
+  function renderProgress() {
+    const box = $('jdProg');
+    if (!state.tasks.length) { box.innerHTML = ''; box.__html = ''; return; }
+    const ts = progressTasks();
+    const people = new Map();
+    ts.forEach((t) => { if (!people.has(t.orang)) people.set(t.orang, []); people.get(t.orang).push(t); });
+    const rows = [...people].sort(([a, x], [b, y]) => (!a) - (!b) || y.length - x.length || a.localeCompare(b, 'id'));
+    const days = Array.from({ length: 7 }, (_, i) => addDays(state.today, i - 6)).map((d) => [d, state.tasks.filter((t) => t.status === 'selesai' && t.done_at && wib(Date.parse(t.done_at)) === d).length]);
+    const max = Math.max(1, ...days.map(([, n]) => n));
+    const total7 = days.reduce((n, [, x]) => n + x, 0);
+    const html = `<div class="card">
+      <div class="jd-bar"><div class="card-title">Progress Tim</div><div class="todo-tabs">${Object.entries(PROG).map(([k, v]) => `<button type="button" class="${k === state.prog ? 'active' : ''}" data-act="prog" data-v="${k}">${v}</button>`).join('')}</div></div>
+      <div class="jd-prog">
+        <section><h3>Tahap tugas</h3>
+          ${ts.length ? `<div class="jd-stage">${donut(ts)}<ul class="jd-legend">${countBy(ts).map(([s, n]) => `<li><i class="st-${s}"></i><span>${STATUS[s]}</span><b>${n}</b></li>`).join('')}</ul></div>` : '<div class="hint jd-none">Tidak ada tugas di periode ini.</div>'}
+        </section>
+        <section><h3>Per orang</h3>
+          ${rows.length ? `<div class="jd-people">${rows.map(([p, x]) => `<button type="button" class="jd-person" data-act="person" data-v="${esc(p || '-')}" title="Lihat tugasnya">
+            <span class="jd-person-top"><b>${esc(p || 'Belum ditentukan')}</b><span>${x.filter((t) => t.status === 'selesai').length} dari ${x.length} selesai</span></span>
+            <span class="jd-person-line"><span class="jd-stack">${countBy(x).filter(([, n]) => n).map(([s, n]) => `<i class="st-${s}" style="flex:${n}" data-tip="${esc(p || 'Belum ditentukan')}, ${STATUS[s]}: ${n} tugas"></i>`).join('')}</span><em>${average(x)}%</em></span></button>`).join('')}</div>` : '<div class="hint jd-none">Tidak ada tugas di periode ini.</div>'}
+        </section>
+        <section><h3>Selesai 7 hari terakhir <span class="hint">${total7} tugas</span></h3>
+          <div class="jd-cols">${days.map(([d, n]) => `<div class="jd-col" tabindex="0" data-tip="${esc(longDate(d))}: ${n} tugas selesai" aria-label="${esc(longDate(d))}: ${n} tugas selesai"><span class="jd-col-plot"><b>${n || ''}</b><i style="height:${n ? Math.max(6, Math.round((n / max) * 82)) : 0}%"></i></span><small class="${d === state.today ? 'is-today' : ''}">${d === state.today ? 'Hari ini' : esc(fmt(d, { weekday: 'short' }))}</small></div>`).join('')}</div>
+        </section>
+      </div></div>`;
+    if (box.__html !== html) { box.innerHTML = html; box.__html = html; } // tidak digambar ulang kalau isinya sama
+  }
+  // Keterangan yang muncul saat grafik disentuh / disorot.
+  let tip = null;
+  function showTip(e) {
+    const el = e.target.closest && e.target.closest('[data-tip]');
+    if (!el) { if (tip) tip.style.display = 'none'; return; }
+    if (!tip) { tip = document.createElement('div'); tip.className = 'jd-tip'; document.body.appendChild(tip); }
+    tip.textContent = el.dataset.tip;
+    tip.style.display = 'block';
+    const r = el.getBoundingClientRect();
+    const x = e.type === 'focusin' ? r.left + r.width / 2 : e.clientX;
+    const y = e.type === 'focusin' ? r.top : e.clientY;
+    tip.style.left = Math.min(innerWidth - tip.offsetWidth - 8, Math.max(8, x - tip.offsetWidth / 2)) + 'px';
+    tip.style.top = Math.max(8, y - tip.offsetHeight - 12) + 'px';
+  }
+  ['pointermove', 'pointerdown', 'focusin'].forEach((ev) => panel.addEventListener(ev, showTip));
+  ['pointerleave', 'focusout'].forEach((ev) => panel.addEventListener(ev, () => { if (tip) tip.style.display = 'none'; }));
 
   function dateLabel(d) {
     const diff = Math.round((Date.parse(d) - Date.parse(state.today)) / 86400e3);
@@ -262,11 +354,13 @@
       return `<a href="${esc(/^https?:/i.test(l.url) ? l.url : '#')}" target="_blank" rel="noopener noreferrer" title="${esc(l.url)}">${icon(I.link)}<span>${esc(l.label || host)}</span></a>`;
     }).join('')}</div>` : '';
     const files = t.files.length ? `<div class="jd-files">${t.files.map(fileView).join('')}</div>` : '';
+    const pc = percent(t);
+    const progress = `<div class="jd-pbar"><span class="jd-pstage"><i class="st-${t.status}"></i>${STATUS[t.status]}</span><span class="jd-ptrack" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pc}"><i class="st-${t.status}" style="width:${pc}%"></i></span><b>${pc}%</b></div>`;
     const detail = open ? `<div class="todo-detail">
+        ${stepper(t)}
         ${t.deskripsi ? `<div class="jd-desc">${esc(t.deskripsi)}</div>` : ''}
         ${t.checklist.length ? `<div class="jd-checks">${t.checklist.map((c, i) => `<label class="${c.done ? 'is-done' : ''}"><input type="checkbox" data-act="ck" data-id="${t.id}" data-i="${i}"${c.done ? ' checked' : ''}><span>${esc(c.text)}</span></label>`).join('')}</div>` : ''}
         <div class="todo-detail-actions">
-          <label>Status <select data-act="status" data-id="${t.id}">${options(STATUS, t.status)}</select></label>
           ${done ? '' : `<button type="button" class="btn-outline" data-act="tomorrow" data-id="${t.id}">Pindah ke besok</button>`}
           <button type="button" class="btn-outline" data-act="edit" data-id="${t.id}">Edit</button>
           <button type="button" class="btn-outline" data-act="dup" data-id="${t.id}">Duplikat</button>
@@ -275,7 +369,7 @@
     return `<li class="todo-item${done ? ' is-done' : ''}${t.prioritas === 'penting' && !done ? ' is-penting' : ''}${open ? ' is-open' : ''}">
       <div class="todo-row">
         <label class="todo-check" title="${done ? 'Tandai belum selesai' : 'Tandai selesai'}"><input type="checkbox" data-act="done" data-id="${t.id}" aria-label="Selesai: ${esc(t.judul)}"${done ? ' checked' : ''}><span class="todo-check-box">${icon(I.check)}</span></label>
-        <div class="todo-main"><div data-act="toggle" data-id="${t.id}"><div class="todo-title">${esc(t.judul)}${t.status === 'proses' ? ' <span class="badge badge-warn">Dikerjakan</span>' : ''}</div><div class="todo-meta">${meta}</div></div>${links}${files}</div>
+        <div class="todo-main"><div data-act="toggle" data-id="${t.id}"><div class="todo-title">${esc(t.judul)}</div><div class="todo-meta">${meta}</div>${progress}</div>${links}${files}</div>
         <button type="button" class="todo-expand" data-act="toggle" data-id="${t.id}" aria-expanded="${open}" aria-label="Buka detail">${icon(I.down)}</button>
       </div>${detail}</li>`;
   }
@@ -361,6 +455,14 @@
       state.day = state.month === state.today.slice(0, 7) ? state.today : state.month + '-01';
       render(); load();
     },
+    prog: (el) => { state.prog = el.dataset.v; render(); },
+    person: (el) => {
+      Object.assign(state, { orang: el.dataset.v, status: 'semua', periode: 'semua', kategori: '', q: '', view: state.view === 'kalender' ? 'daftar' : state.view });
+      $('jdSearch').value = '';
+      render(); load();
+      $('jdView').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    },
+    stage: (el) => { const t = find(el.dataset.id); if (t && t.status !== el.dataset.v) patch(t.id, { status: el.dataset.v }, `Tugas masuk tahap ${STATUS[el.dataset.v]}.`); },
     file: (el) => { const f = state.tasks.flatMap((t) => t.files).find((x) => x.id === el.dataset.file); if (f) openFile(f); },
     copy: (el) => copy(shareText(el.dataset.title, el.dataset.ids.split(',').map(find).filter(Boolean))),
     edit: (el) => openForm(find(el.dataset.id)),
@@ -375,7 +477,6 @@
   };
   const changes = {
     done: (el) => patch(el.dataset.id, { status: el.checked ? 'selesai' : 'belum' }, el.checked ? 'Tugas selesai.' : 'Tugas dibuka lagi.'),
-    status: (el) => patch(el.dataset.id, { status: el.value }, 'Status diubah.'),
     ck: (el) => {
       const t = find(el.dataset.id);
       t.checklist[Number(el.dataset.i)].done = el.checked;
@@ -411,7 +512,7 @@
         <div><label for="jdfKategori">Kategori</label><select id="jdfKategori">${state.kategoriList.map((k) => `<option${k === v.kategori ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select></div>
         <div><label for="jdfPrioritas">Prioritas</label><select id="jdfPrioritas">${options(PRIO, v.prioritas)}</select></div>
         <div><label for="jdfUlang">Ulangi</label><select id="jdfUlang">${options(ULANG, v.ulang)}</select></div>
-        ${form.id ? `<div><label for="jdfStatus">Status</label><select id="jdfStatus">${options(STATUS, v.status)}</select></div>` : ''}
+        ${form.id ? `<div><label for="jdfStatus">Tahap</label><select id="jdfStatus">${options(STATUS, v.status)}</select></div>` : ''}
       </div>
       <label for="jdfDesk">Keterangan <span class="hint">Opsional</span></label><textarea id="jdfDesk" rows="3" maxlength="5000">${esc(v.deskripsi)}</textarea>
       <label>Link <span class="hint">Opsional</span></label><div id="jdfLinks">${(v.links.length ? v.links : [{}]).map(linkRow).join('')}</div><button type="button" class="btn-ghost" data-f="addLink">Tambah link</button>

@@ -16,7 +16,7 @@ const { requireAuth } = require('../auth');
 const router = express.Router();
 const TABLE = 'admin_tasks';
 const KATEGORI = ['Upload Produk', 'Iklan', 'Promo & Diskon', 'Live', 'Foto & Desain', 'Konten Video', 'Chat Pembeli', 'Stok', 'Laporan', 'Lainnya'];
-const STATUS = ['belum', 'proses', 'selesai'];
+const STATUS = ['belum', 'proses', 'cek', 'selesai']; // Penugasan, Pengerjaan, Pengecekan, Selesai (migration-jadwal-progress.sql)
 const PRIORITAS = ['rendah', 'normal', 'penting'];
 const ULANG = ['tidak', 'harian', 'mingguan', 'bulanan'];
 const MAX_FILES = 10;
@@ -194,7 +194,7 @@ router.get('/', wrap(async (req, res) => {
   }
   const tasks = [...open.data, ...done.data].map((t) => ({
     id: t.id, judul: t.judul, deskripsi: t.deskripsi, orang: t.orang, tanggal: t.tanggal, jam: t.jam, kategori: t.kategori,
-    prioritas: t.prioritas, status: t.status, ulang: t.ulang, links: t.links || [], checklist: t.checklist || [], files: t.files || [], done_at: t.done_at,
+    prioritas: t.prioritas, status: t.status, ulang: t.ulang, links: t.links || [], checklist: t.checklist || [], files: t.files || [], done_at: t.done_at, created_at: t.created_at, riwayat: t.riwayat || [],
   }));
   res.json({ ready: true, tasks, people, kategori: KATEGORI, today });
 }));
@@ -240,6 +240,10 @@ router.patch('/:id', wrap(async (req, res) => {
     removed = (cur.files || []).filter((f) => !b.keep_files.includes(f.id));
   }
   patch.updated_at = new Date().toISOString();
+  // Jam tiap perpindahan tahap dicatat, supaya kelihatan kapan mulai dikerjakan / dicek / selesai.
+  if (patch.status && patch.status !== cur.status) {
+    patch.riwayat = [...(cur.riwayat || []), { status: patch.status, at: patch.updated_at, by: req.user.full_name || '' }].slice(-50);
+  }
   const finishing = patch.status === 'selesai' && cur.status !== 'selesai';
   if (finishing) { patch.done_at = patch.updated_at; patch.done_by = req.user.id; }
   else if (patch.status && patch.status !== 'selesai') { patch.done_at = null; patch.done_by = null; }
