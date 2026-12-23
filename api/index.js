@@ -15,6 +15,7 @@ const inventoryImportRoutes = require('./_lib/routes/inventoryImport');
 const cekPesananRoutes = require('./_lib/routes/cekPesanan');
 const returRoutes = require('./_lib/routes/retur');
 const todoRoutes = require('./_lib/routes/todo');
+const jadwalRoutes = require('./_lib/routes/jadwal');
 
 const { invalidateLateCount } = require('./_lib/lateHelpers');
 
@@ -44,6 +45,7 @@ app.use('/api/estimasi', estimasiRoutes);
 app.use('/api/cek-pesanan', cekPesananRoutes);
 app.use('/api/retur', returRoutes);
 app.use('/api/todo', todoRoutes);
+app.use('/api/jadwal', jadwalRoutes); // To-Do List khusus admin
 // Import stok massal dari Excel -- HARUS didaftarkan sebelum '/api/inventory' biar path-nya kebaca duluan.
 app.use('/api/inventory/import-stock', inventoryImportRoutes);
 app.use('/api/inventory', inventoryRoutes);

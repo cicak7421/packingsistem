@@ -1,6 +1,6 @@
 const user = requireLogin(['admin', 'cs']);
 let PANEL_TABS = ['dashboard', 'import', 'cek-status', 'export', 'performance', 'affiliate', 'estimasi', 'konfigurasi', 'retur', 'todo'];
-if (user && user.role === 'admin') PANEL_TABS.push('kirim-pesanan', 'users');
+if (user && user.role === 'admin') PANEL_TABS.push('kirim-pesanan', 'users', 'jadwal');
 
 // ---------- Dashboard state (harus dideklarasi sebelum showPanel() dipanggil di bawah) ----------
 const DASHBOARD_PAGE_LIMIT = 30;
@@ -119,8 +119,8 @@ function getTabFromUrl() {
 }
 
 function showPanel(name) {
-  if ((name === 'users' || name === 'kirim-pesanan') && user.role !== 'admin') name = 'dashboard';
-  ['dashboard', 'import', 'kirim-pesanan', 'cek-status', 'export', 'performance', 'affiliate', 'estimasi', 'konfigurasi', 'retur', 'todo', 'users'].forEach((t) => {
+  if (['users', 'kirim-pesanan', 'jadwal'].includes(name) && user.role !== 'admin') name = 'dashboard';
+  ['dashboard', 'import', 'kirim-pesanan', 'cek-status', 'export', 'performance', 'affiliate', 'estimasi', 'konfigurasi', 'retur', 'todo', 'jadwal', 'users'].forEach((t) => {
     const el = document.getElementById('panel-' + t);
     if (el) el.style.display = t === name ? 'block' : 'none';
   });
@@ -135,6 +135,7 @@ function showPanel(name) {
   if (name === 'konfigurasi') loadKonfigurasi();
   if (name === 'retur' && typeof initRetur === 'function') initRetur(); // js/retur.js
   if (name === 'todo' && typeof initTodo === 'function') initTodo(); // js/todo.js
+  if (name === 'jadwal' && typeof initJadwal === 'function') initJadwal(); // js/jadwal.js
   if (name === 'kirim-pesanan') populatePackerSelect('kirimPesananPackerSelect');
 }
 
