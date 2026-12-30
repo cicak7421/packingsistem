@@ -228,6 +228,7 @@ const NAV_ITEMS = [
   { key: 'retur', label: 'Retur', href: '/dashboard.html?tab=retur', roles: ['admin', 'cs'], group: 1, icon: 'undo' },
   { key: 'todo', label: 'Tugas CS', href: '/dashboard.html?tab=todo', roles: ['admin', 'cs'], group: 1, icon: 'list' },
   { key: 'jadwal', label: 'To-Do List', href: '/dashboard.html?tab=jadwal', roles: ['admin'], group: 1, icon: 'calendar' },
+  { key: 'invoice', label: 'Invoice & Sablon', href: '/dashboard.html?tab=invoice', roles: ['admin', 'cs'], group: 1, icon: 'receipt' },
   { key: 'export', label: 'Export Data', href: '/dashboard.html?tab=export', roles: ['admin', 'cs'], group: 2, icon: 'download' },
   { key: 'performance', label: 'Performa Packing', href: '/dashboard.html?tab=performance', roles: ['admin', 'cs'], group: 2, icon: 'chart' },
   { key: 'affiliate', label: 'Affiliate', href: '/dashboard.html?tab=affiliate', roles: ['admin', 'cs'], group: 2, icon: 'users' },
@@ -260,6 +261,7 @@ const NAV_ICONS = {
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
   list: '<path d="m3 6 1.5 1.5L7 5"/><path d="m3 12 1.5 1.5L7 11"/><path d="m3 18 1.5 1.5L7 17"/><path d="M11 6h10"/><path d="M11 12h10"/><path d="M11 18h10"/>',
   calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17"/><path d="M8 3v4"/><path d="M16 3v4"/><path d="m9 15 2 2 4-4"/>',
+  receipt: '<path d="M5 3v18l2.5-1.6L10 21l2-1.6 2 1.6 2.5-1.6L19 21V3l-2.5 1.6L14 3l-2 1.6L10 3 7.5 4.6z"/><path d="M9 9.5h6"/><path d="M9 13.5h6"/>',
   pack: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/><path d="m7.5 5.5 9 5"/>',
 };
 

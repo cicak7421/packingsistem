@@ -16,6 +16,7 @@ const cekPesananRoutes = require('./_lib/routes/cekPesanan');
 const returRoutes = require('./_lib/routes/retur');
 const todoRoutes = require('./_lib/routes/todo');
 const jadwalRoutes = require('./_lib/routes/jadwal');
+const invoiceRoutes = require('./_lib/routes/invoice');
 
 const { invalidateLateCount } = require('./_lib/lateHelpers');
 
@@ -46,6 +47,7 @@ app.use('/api/cek-pesanan', cekPesananRoutes);
 app.use('/api/retur', returRoutes);
 app.use('/api/todo', todoRoutes);
 app.use('/api/jadwal', jadwalRoutes); // To-Do List khusus admin
+app.use('/api/invoice', invoiceRoutes); // Invoice penjualan offline + laporan sablon
 // Import stok massal dari Excel -- HARUS didaftarkan sebelum '/api/inventory' biar path-nya kebaca duluan.
 app.use('/api/inventory/import-stock', inventoryImportRoutes);
 app.use('/api/inventory', inventoryRoutes);

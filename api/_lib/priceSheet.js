@@ -194,4 +194,4 @@ function status() {
   };
 }
 
-module.exports = { ensure, price, status, buildPriceList, parseText, normToko, DEFAULT_SHEET_URL };
+module.exports = { ensure, price, status, buildPriceList, parseText, parsePrice, expandSkuCell, normToko, DEFAULT_SHEET_URL };

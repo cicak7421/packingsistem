@@ -1,5 +1,5 @@
 const user = requireLogin(['admin', 'cs']);
-let PANEL_TABS = ['dashboard', 'import', 'cek-status', 'export', 'performance', 'affiliate', 'estimasi', 'konfigurasi', 'retur', 'todo'];
+let PANEL_TABS = ['dashboard', 'import', 'cek-status', 'export', 'performance', 'affiliate', 'estimasi', 'konfigurasi', 'retur', 'todo', 'invoice'];
 if (user && user.role === 'admin') PANEL_TABS.push('kirim-pesanan', 'users', 'jadwal');
 
 // ---------- Dashboard state (harus dideklarasi sebelum showPanel() dipanggil di bawah) ----------
@@ -120,7 +120,7 @@ function getTabFromUrl() {
 
 function showPanel(name) {
   if (['users', 'kirim-pesanan', 'jadwal'].includes(name) && user.role !== 'admin') name = 'dashboard';
-  ['dashboard', 'import', 'kirim-pesanan', 'cek-status', 'export', 'performance', 'affiliate', 'estimasi', 'konfigurasi', 'retur', 'todo', 'jadwal', 'users'].forEach((t) => {
+  ['dashboard', 'import', 'kirim-pesanan', 'cek-status', 'export', 'performance', 'affiliate', 'estimasi', 'konfigurasi', 'retur', 'todo', 'jadwal', 'invoice', 'users'].forEach((t) => {
     const el = document.getElementById('panel-' + t);
     if (el) el.style.display = t === name ? 'block' : 'none';
   });
@@ -136,6 +136,7 @@ function showPanel(name) {
   if (name === 'retur' && typeof initRetur === 'function') initRetur(); // js/retur.js
   if (name === 'todo' && typeof initTodo === 'function') initTodo(); // js/todo.js
   if (name === 'jadwal' && typeof initJadwal === 'function') initJadwal(); // js/jadwal.js
+  if (name === 'invoice' && typeof initInvoice === 'function') initInvoice(); // js/invoice.js
   if (name === 'kirim-pesanan') populatePackerSelect('kirimPesananPackerSelect');
 }
 

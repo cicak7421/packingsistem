@@ -1380,3 +1380,63 @@ html[data-theme="dark"] #panel-jadwal { --st-belum: #4a556d; --st-proses: #5f7cf
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
   ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
 }
+
+/* ============================== 20. Invoice & Sablon ============================== */
+.iv-tabs { margin-bottom: 16px; }
+.iv-jenis { margin-bottom: 12px; }
+.iv-r { text-align: right; }
+.iv-warn { color: var(--warn); }
+.iv-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+.iv-sum { position: sticky; top: 16px; }
+.iv-item { padding: 14px 0 16px; border-top: 1px solid var(--border); }
+.iv-item:first-child { padding-top: 0; border-top: 0; }
+.iv-item-head { display: flex; align-items: center; justify-content: space-between; min-height: 34px; }
+.iv-item-head .icon-btn { color: var(--muted); }
+.iv-item-head .icon-btn:hover { background: var(--danger-soft); color: var(--danger); }
+.iv-grid { display: grid; grid-template-columns: 1.1fr 1.7fr .8fr .9fr; gap: 12px; }
+.iv-grid.is-sablon { grid-template-columns: 1.1fr 1.7fr .8fr; }
+.iv-grid input, .iv-sablon select { margin-bottom: 0; }
+.iv-hint { min-height: 20px; margin: 6px 0 10px; }
+button.btn-ghost.iv-pakai { padding: 0 2px; font-size: 12.5px; }
+.iv-sablon { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.iv-rumus > div, .iv-sum-rows > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.iv-rumus > div { margin-top: 10px; color: var(--muted); font-size: 13px; }
+.iv-rumus b { color: var(--text); white-space: nowrap; }
+.iv-data { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+.iv-data .is-wide { grid-column: 1 / -1; }
+.iv-sum-rows > div { padding: 5px 0; font-size: 13.5px; }
+.iv-sum-rows > div > span .hint { display: block; }
+.iv-sum-rows b { white-space: nowrap; }
+.iv-sum-rows .is-line { margin-top: 6px; padding-top: 11px; border-top: 1px solid var(--border); }
+.iv-sum-rows .is-total { margin: 6px 0 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.iv-sum-rows .is-total b { font-size: 22px; letter-spacing: -.02em; }
+.iv-sum-form { margin-top: 12px; }
+.iv-diskon { display: grid; grid-template-columns: minmax(0, 1fr) 96px; gap: 8px; }
+button.btn.iv-save { width: 100%; }
+.iv-edit { align-items: center; justify-content: space-between; }
+.iv-edit .btn-ghost { padding: 0; }
+.iv-profil > .iv-data { margin-top: 16px; }
+.iv-table .sku-chip-list { min-width: 120px; }
+.iv-table .row-actions { flex-wrap: nowrap; }
+.iv-table td:nth-child(2) { min-width: 130px; }
+.iv-table td:nth-child(1), .iv-table td:nth-child(4), .iv-table td:nth-child(5) { white-space: nowrap; }
+.iv-bulan > b { min-width: 130px; text-align: center; font-size: 15px; }
+.iv-bulan .perf-chip:disabled { opacity: .4; cursor: not-allowed; }
+.iv-export { margin-left: auto; }
+.iv-tahun { display: grid; grid-template-columns: repeat(12, minmax(48px, 1fr)); gap: 4px; overflow-x: auto; }
+.iv-tahun button { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; height: 176px; padding: 6px 2px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted); font: 500 12px var(--font); white-space: nowrap; cursor: pointer; }
+.iv-tahun button:hover { background: var(--card-2); }
+.iv-tahun i { width: 60%; max-width: 34px; border-radius: 4px 4px 0 0; background: var(--border-strong); }
+.iv-tahun button.active { color: var(--text); font-weight: 700; }
+.iv-tahun button.active i { background: var(--primary-solid); }
+@media (max-width: 1100px) { .iv-layout { grid-template-columns: minmax(0, 1fr); } .iv-sum { position: static; } }
+@media (max-width: 640px) {
+  .iv-grid, .iv-grid.is-sablon { grid-template-columns: 1fr 1fr; }
+  .iv-c-sku, .iv-c-nama { grid-column: 1 / -1; }
+  .iv-data { grid-template-columns: 1fr; }
+  .iv-tabs button, .iv-jenis button { padding: 0 8px; }
+  #ivFilter { overflow-x: auto; }
+  .iv-export { margin-left: 0; }
+  #iv-laporan .stat-card { padding: 14px 14px 12px; }
+  #iv-laporan .stat-value { font-size: 19px; }
+}
