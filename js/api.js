@@ -191,6 +191,7 @@ async function loadLateAlertBar() {
   try {
     const d = await api('/cek-pesanan/late-count');
     setNavBadge('cek-pesanan', d.late_count || 0);
+    bar = document.getElementById('lateAlertBar'); // bisa sudah dibuat panggilan lain selama menunggu
     if (!d.late_count) { if (bar) bar.remove(); return; }
     if (!bar) {
       bar = document.createElement('a');
