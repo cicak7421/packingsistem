@@ -102,7 +102,7 @@ function readOrder(b, tarif) {
 async function nextNomor() {
   const { data, error } = await supabase.from(TABLE).select('nomor').not('nomor', 'is', null).order('nomor', { ascending: false }).limit(1);
   if (error) throw error;
-  return data.length ? data[0].nomor + 1 : NOMOR_AWAL;
+  return Math.max(NOMOR_AWAL, data.length ? data[0].nomor + 1 : 0);
 }
 const readNomor = (v) => (v === undefined || v === null || v === '' ? null : int(v, 'Nomor invoice', 1, 99999999));
 
