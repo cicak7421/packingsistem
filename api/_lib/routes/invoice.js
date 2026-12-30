@@ -10,7 +10,7 @@ const { buildDocx, buildPdf, noInvoice, UnsupportedText } = require('../invoiceD
 const router = express.Router();
 const TABLE = 'offline_orders';
 const TARIF_SABLON = 2200;    // Rp per pcs, per sisi, per warna
-const NOMOR_AWAL = 1016;      // template yang dipakai sebelum ada sistem ini berhenti di INV-01015
+const NOMOR_AWAL = 2002;      // INV-02001 sudah dipakai sebelum ada sistem ini
 const METODE = ['Transfer', 'Cash', 'QRIS', 'COD'];
 const PAGE_SIZE = 25;
 const PAGE = 1000;
@@ -104,7 +104,6 @@ async function nextNomor() {
   if (error) throw error;
   return Math.max(NOMOR_AWAL, data.length ? data[0].nomor + 1 : 0);
 }
-const readNomor = (v) => (v === undefined || v === null || v === '' ? null : int(v, 'Nomor invoice', 1, 99999999));
 
 async function loadProfil() {
   const { data, error } = await supabase.from('estimasi_settings').select('value').eq('key', PROFIL_KEY).maybeSingle();
@@ -236,25 +235,22 @@ router.get('/', wrap(async (req, res) => {
 // ---------- Simpan ----------
 router.post('/', wrap(async (req, res) => {
   const row = { ...readOrder(req.body || {}, TARIF_SABLON), created_by: req.me.id, updated_by: req.me.id };
-  const manual = row.jenis === 'invoice' ? readNomor(req.body.nomor) : null;
   for (let i = 0; ; i++) {
-    row.nomor = row.jenis === 'invoice' ? manual || await nextNomor() : null;
+    row.nomor = row.jenis === 'invoice' ? await nextNomor() : null;
     const { data, error } = await supabase.from(TABLE).insert(row).select('*').single();
     if (!error) return res.status(201).json({ order: data });
     if (error.code !== '23505') throw error;
-    if (manual) return res.status(409).json({ error: `${noInvoice(manual)} sudah dipakai invoice lain.` });
-    if (i >= 5) throw error; // nomor otomatis keduluan orang lain: ambil nomor berikutnya
+    if (i >= 5) throw error; // nomornya keduluan orang lain: ambil nomor berikutnya
   }
 }));
 
 router.put('/:id', wrap(async (req, res) => {
   const old = await loadOrder(req.params.id);
   if (old.batal) throw new BadInput('Invoice ini sudah dibatalkan. Aktifkan lagi dulu.');
-  // Tarif sablon ikut yang berlaku waktu dibuat, dan jenisnya tidak bisa berubah.
+  // Tarif sablon ikut yang berlaku waktu dibuat. Jenis, nomor, dan status tidak berubah lewat sini.
   const row = { ...readOrder({ ...req.body, jenis: old.jenis }, old.tarif_sablon), updated_by: req.me.id, updated_at: new Date().toISOString() };
-  if (old.jenis === 'invoice') row.nomor = readNomor(req.body.nomor) || old.nomor;
+  delete row.status;
   const { data, error } = await supabase.from(TABLE).update(row).eq('id', old.id).select('*').single();
-  if (error && error.code === '23505') return res.status(409).json({ error: `${noInvoice(row.nomor)} sudah dipakai invoice lain.` });
   if (error) throw error;
   res.json({ order: data });
 }));
@@ -263,7 +259,9 @@ router.patch('/:id', wrap(async (req, res) => {
   const old = await loadOrder(req.params.id);
   const b = req.body || {};
   const row = { updated_by: req.me.id, updated_at: new Date().toISOString() };
-  if (['belum', 'lunas'].includes(b.status)) row.status = b.status;
+  if (b.status === 'lunas') row.status = 'lunas';
+  else if (b.status !== undefined) return res.status(409).json({ error: 'Invoice yang sudah Lunas tidak bisa dikembalikan ke Belum Lunas.' }); // status cuma bisa maju
+  if (row.status && (old.batal || old.jenis !== 'invoice')) throw new BadInput('Status data ini tidak bisa diubah');
   if (typeof b.batal === 'boolean') row.batal = b.batal;
   const { data, error } = await supabase.from(TABLE).update(row).eq('id', old.id).select('*').single();
   if (error) throw error;

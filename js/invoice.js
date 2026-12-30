@@ -18,13 +18,15 @@
   const bulanLabel = (m, opt) => new Date(m + '-01T00:00:00Z').toLocaleDateString('id-ID', { month: 'long', year: 'numeric', timeZone: 'UTC', ...opt });
   const ICON_X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 
+  const ICON_OK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+
   const st = { tab: 'buat', meta: null, metaAt: 0, prices: new Map(), f: null, list: { filter: 'semua', q: '', page: 1, seq: 0, rows: [] }, bulan: '', lapSeq: 0 };
   let uid = 0;
   let searchTimer = null;
 
   const newItem = () => ({ id: ++uid, sku: '', nama: '', namaAuto: true, qty: '', harga: '', hargaAuto: true, warna: [] });
   const newForm = () => ({
-    id: null, jenis: 'invoice', nomor: '', tanggal: today(), customer: '', hp: '', alamat: '', sales: (st.meta && st.meta.me.name) || '',
+    id: null, jenis: 'invoice', nomor: null, tanggal: today(), customer: '', hp: '', alamat: '', sales: (st.meta && st.meta.me.name) || '',
     metode: 'Transfer', status: 'belum', catatan: '', diskon_tipe: 'rp', diskon_nilai: '', ongkir: '', tarif: null, items: [newItem()],
   });
 
@@ -143,7 +145,7 @@
         return;
       }
       $('ivSku').innerHTML = skuOptions();
-      if ($('ivNomor')) $('ivNomor').placeholder = noInv(m.nomor);
+      if ($('ivNomor') && !st.f.id) $('ivNomor').textContent = noInv(m.nomor);
       st.f.items.forEach((it) => paintItem(it));
       paintInfo();
       paintTotals();
@@ -216,16 +218,15 @@
             <button type="button" class="btn-outline" data-a="tambah">Tambah Barang</button>
           </div>
           <div class="card">
-            <div class="card-title">${inv ? 'Data Customer' : 'Keterangan'}</div>
+            <div class="card-title">${inv ? `Data Customer <span class="hint">No. Invoice otomatis${f.id || st.meta ? `: <b id="ivNomor">${noInv(f.id ? f.nomor : st.meta.nomor)}</b>` : ''}</span>` : 'Keterangan'}</div>
             <div class="iv-data">
-              ${inv ? `<div><label for="ivNomor">No. Invoice <span class="hint">Otomatis kalau dikosongkan</span></label><input id="ivNomor" data-f="nomor" maxlength="12" value="${f.nomor ? noInv(f.nomor) : ''}" placeholder="${st.meta ? noInv(st.meta.nomor) : 'Otomatis'}" autocomplete="off"></div>` : ''}
               <div><label for="ivTanggal">Tanggal</label><input type="date" id="ivTanggal" data-f="tanggal" data-required="1" value="${f.tanggal}"></div>
               <div><label for="ivCustomer">${inv ? 'Nama customer' : 'Customer <span class="hint">Opsional</span>'}</label><input id="ivCustomer" data-f="customer" value="${esc(f.customer)}" maxlength="120" autocomplete="off"></div>
               ${inv ? `<div><label for="ivHp">No. HP <span class="hint">Opsional</span></label><input id="ivHp" data-f="hp" inputmode="tel" value="${esc(f.hp)}" maxlength="40" autocomplete="off"></div>
               <div class="is-wide"><label for="ivAlamat">Alamat <span class="hint">Opsional</span></label><input id="ivAlamat" data-f="alamat" value="${esc(f.alamat)}" maxlength="300" autocomplete="off"></div>` : ''}
               <div><label for="ivSales">Sales / kasir</label><input id="ivSales" data-f="sales" value="${esc(f.sales)}" maxlength="80" autocomplete="off"></div>
               ${inv ? `<div><label for="ivMetode">Metode bayar</label><select id="ivMetode" data-f="metode">${((st.meta && st.meta.metode) || ['Transfer']).map((m) => opt(m, m, f.metode)).join('')}</select></div>
-              <div><label for="ivStatus">Status</label><select id="ivStatus" data-f="status">${opt('belum', 'Belum Lunas', f.status)}${opt('lunas', 'Lunas', f.status)}</select></div>` : ''}
+              ${f.id ? '' : `<div><label for="ivStatus">Status</label><select id="ivStatus" data-f="status">${opt('belum', 'Belum Lunas', f.status)}${opt('lunas', 'Lunas', f.status)}</select></div>`}` : ''}
               <div class="is-wide"><label for="ivCatatan">Catatan internal <span class="hint">${inv ? 'Tidak dicetak di invoice' : 'Misalnya No. Pesanan Shopee'}</span></label><input id="ivCatatan" data-f="catatan" value="${esc(f.catatan)}" maxlength="500" autocomplete="off"></div>
             </div>
           </div>
@@ -311,8 +312,7 @@
     const key = t.dataset.f;
     if (!key) return;
     const f = st.f;
-    if (key === 'nomor') f.nomor = digits(t.value);
-    else if (key === 'ongkir' || (key === 'diskon_nilai' && f.diskon_tipe === 'rp')) { f[key] = digits(t.value); formatMoney(t, f[key]); }
+    if (key === 'ongkir' || (key === 'diskon_nilai' && f.diskon_tipe === 'rp')) { f[key] = digits(t.value); formatMoney(t, f[key]); }
     else if (key === 'diskon_nilai') f.diskon_nilai = Number(t.value.replace(',', '.').replace(/[^\d.]/g, '')) || '';
     else f[key] = t.value;
     paintTotals();
@@ -342,10 +342,10 @@
     const btn = $('ivSave');
     btn.disabled = true; btn.classList.add('is-busy');
     try {
-      const { id, tarif: _t, items: _i, ...rest } = f;
+      const { id, nomor: _n, tarif: _t, items: _i, ...rest } = f;
       const { order } = await api('/invoice' + (id ? '/' + id : ''), {
         method: id ? 'PUT' : 'POST',
-        body: JSON.stringify({ ...rest, nomor: f.nomor || null, diskon_nilai: f.diskon_nilai || 0, ongkir: f.ongkir || 0, items: items.map(({ sku, nama, qty, harga, warna }) => ({ sku, nama, qty, harga, warna })) }),
+        body: JSON.stringify({ ...rest, diskon_nilai: f.diskon_nilai || 0, ongkir: f.ongkir || 0, items: items.map(({ sku, nama, qty, harga, warna }) => ({ sku, nama, qty, harga, warna })) }),
       });
       st.f = newForm();
       if (!inv) st.f.jenis = 'sablon';
@@ -397,7 +397,7 @@
     const inv = o.jenis === 'invoice';
     const act = (a, t, cls) => `<button type="button" class="btn-outline btn-sm ${cls || ''}" data-a="${a}">${t}</button>`;
     const lunas = o.status === 'lunas';
-    const status = o.batal ? '<span class="badge badge-muted">Dibatalkan</span>' : inv ? `<button type="button" class="badge ${lunas ? 'badge-ok' : 'badge-warn'}" data-a="status" title="Klik untuk mengubah status">${lunas ? 'Lunas' : 'Belum Lunas'}</button>` : '';
+    const status = o.batal ? '<span class="badge badge-muted">Dibatalkan</span>' : inv ? lunas ? `<span class="badge badge-ok">${ICON_OK} Lunas</span>` : '<button type="button" class="badge badge-warn" data-a="lunas" title="Klik kalau sudah dibayar">Belum Lunas</button>' : '';
     return `<tr data-order="${o.id}"><td>${inv ? noInv(o.nomor) : 'Catatan sablon'}<div class="hint">${tgl(o.tanggal)}</div></td>
       <td>${esc(o.customer || '-')}${o.hp || o.catatan ? `<div class="hint">${esc([o.hp, o.catatan].filter(Boolean).join(' · '))}</div>` : ''}</td>
       <td><div class="sku-chip-list">${o.items.map((it) => `<span class="sku-chip">${esc(it.sku || it.nama)} <span class="sku-chip-qty">×${num(it.qty)}</span></span>`).join('')}</div></td>
@@ -428,7 +428,7 @@
 
   function editOrder(o) {
     st.f = {
-      id: o.id, jenis: o.jenis, nomor: o.nomor || '', tanggal: o.tanggal, customer: o.customer, hp: o.hp, alamat: o.alamat, sales: o.sales, metode: o.metode, status: o.status, catatan: o.catatan,
+      id: o.id, jenis: o.jenis, nomor: o.nomor, tanggal: o.tanggal, customer: o.customer, hp: o.hp, alamat: o.alamat, sales: o.sales, metode: o.metode, status: o.status, catatan: o.catatan,
       diskon_tipe: o.diskon_tipe, diskon_nilai: Number(o.diskon_nilai) || '', ongkir: Number(o.ongkir) || '', tarif: o.tarif_sablon,
       items: o.items.map((it) => ({ ...newItem(), ...it, warna: [...it.warna], namaAuto: false, hargaAuto: false })),
     };
@@ -437,27 +437,69 @@
     window.scrollTo({ top: 0 });
   }
 
+  // Belum Lunas -> Lunas. Satu arah: server juga menolak kalau dikembalikan.
+  function lunasModal(o) {
+    const back = document.activeElement;
+    const el = document.createElement('div');
+    el.className = 'modal-overlay';
+    el.innerHTML = `<div class="modal-box ivl" role="dialog" aria-modal="true" aria-labelledby="ivlT">
+      <div class="ivl-top"><div class="ivl-ico"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="32" cy="32" r="28" stroke-width="3" pathLength="100"/><path d="m20 33 8.5 8.5L45 24.5" stroke-width="4.5" pathLength="100"/></svg></div>
+        <div class="ivl-title" id="ivlT" aria-live="polite">Pembayaran sudah masuk?</div>
+        <div class="ivl-total">${rp(o.total)}</div></div>
+      <div class="ivl-info"><div><span>No. Invoice</span><b>${noInv(o.nomor)}</b></div><div><span>Customer</span><b>${esc(o.customer)}</b></div><div><span>Metode bayar</span><b>${esc(o.metode)}</b></div>
+        <div><span>Status</span><b class="ivl-alur"><span class="badge badge-warn">Belum Lunas</span><span aria-label="menjadi">&rarr;</span><span class="badge badge-ok">Lunas</span></b></div></div>
+      <p class="ivl-note">Setelah jadi Lunas, status tidak bisa dikembalikan ke Belum Lunas.</p>
+      <div class="error-msg" style="display:none;" role="alert"></div>
+      <div class="modal-actions"><button type="button" class="btn-outline" data-m="close">Belum</button><button type="button" class="btn ivl-ok" data-m="ok">Ya, Sudah Lunas</button></div></div>`;
+    document.body.appendChild(el);
+    const box = el.firstElementChild;
+    const ok = el.querySelector('.ivl-ok');
+    let busy = false;
+    const close = () => { if (busy) return; document.removeEventListener('keydown', key); el.remove(); if (back && back.isConnected) back.focus({ preventScroll: true }); };
+    const key = (e) => {
+      if (e.key === 'Escape') close();
+      if (e.key === 'Tab') { // fokus tetap di dalam popup
+        const f = [...box.querySelectorAll('button:not(:disabled)')];
+        const i = f.indexOf(document.activeElement);
+        e.preventDefault();
+        if (f.length) f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus();
+      }
+    };
+    document.addEventListener('keydown', key);
+    el.addEventListener('click', async (e) => {
+      const m = e.target === el ? 'close' : e.target.dataset.m;
+      if (m === 'close') { close(); return; }
+      if (m !== 'ok' || busy) return;
+      busy = true; ok.disabled = true; ok.classList.add('is-busy');
+      const err = el.querySelector('.error-msg');
+      err.style.display = 'none';
+      try {
+        await api('/invoice/' + o.id, { method: 'PATCH', body: JSON.stringify({ status: 'lunas' }) });
+        busy = false;
+        box.classList.add('is-done');
+        el.querySelector('.ivl-title').textContent = `${noInv(o.nomor)} Lunas`;
+        el.querySelector('.modal-actions').innerHTML = '<button type="button" class="btn" data-m="close">Selesai</button>';
+        el.querySelector('.modal-actions .btn').focus();
+        loadList();
+      } catch (x) {
+        busy = false; ok.disabled = false; ok.classList.remove('is-busy');
+        err.textContent = x.message; err.style.display = 'block';
+      }
+    });
+    ok.focus();
+  }
+
   async function orderAction(a, o, btn) {
     const nama = o.jenis === 'invoice' ? noInv(o.nomor) : 'Catatan sablon ' + tgl(o.tanggal);
     if (a === 'pdf' || a === 'docx') { download(`/invoice/${o.id}/file?format=${a}`, btn); return; }
     if (a === 'ubah') { editOrder(o); return; }
-    let body;
-    let pesan;
-    if (a === 'status') {
-      const baru = o.status === 'lunas' ? 'Belum Lunas' : 'Lunas';
-      if (!confirm(`Ubah status ${nama} (${o.customer}) menjadi ${baru}?`)) return;
-      body = { status: baru === 'Lunas' ? 'lunas' : 'belum' };
-      pesan = `${nama} sekarang ${baru}.`;
-    } else {
-      const batal = a === 'batalkan';
-      if (batal && !confirm(`Batalkan ${nama}?\n\nDatanya tidak dihitung lagi di laporan sablon. Bisa diaktifkan lagi dari filter Dibatalkan.`)) return;
-      body = { batal };
-      pesan = `${nama} ${batal ? 'dibatalkan' : 'aktif lagi'}.`;
-    }
+    if (a === 'lunas') { lunasModal(o); return; }
+    const batal = a === 'batalkan';
+    if (batal && !confirm(`Batalkan ${nama}?\n\nDatanya tidak dihitung lagi di laporan sablon. Bisa diaktifkan lagi dari filter Dibatalkan.`)) return;
     btn.disabled = true;
     try {
-      await api('/invoice/' + o.id, { method: 'PATCH', body: JSON.stringify(body) });
-      say(pesan, 'ok');
+      await api('/invoice/' + o.id, { method: 'PATCH', body: JSON.stringify({ batal }) });
+      say(`${nama} ${batal ? 'dibatalkan' : 'aktif lagi'}.`, 'ok');
       loadList();
     } catch (e) { btn.disabled = false; say(e.message, 'err'); }
   }
