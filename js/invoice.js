@@ -404,7 +404,7 @@
       <td class="iv-r">${o.sablon_cetak ? `${rp(o.sablon_biaya)}<div class="hint">${num(o.sablon_pcs)} pcs</div>` : '-'}</td>
       <td class="iv-r">${inv ? `<b>${rp(o.total)}</b>${o.diskon ? `<div class="hint">Diskon ${rp(o.diskon)}</div>` : ''}` : '-'}</td>
       <td>${status}</td>
-      <td><div class="row-actions">${o.batal ? act('aktifkan', 'Aktifkan Lagi') : `${inv ? act('pdf', 'PDF') + act('docx', 'Word') : ''}${act('ubah', 'Ubah')}${act('batalkan', 'Batalkan', 'btn-danger-outline')}`}</div></td></tr>`;
+      <td><div class="row-actions">${o.batal ? act('aktifkan', 'Aktifkan Lagi') : `${inv ? act('pdf', 'PDF') + act('docx', 'Word') : ''}${act('ubah', 'Ubah')}${lunas && user.role !== 'admin' ? '' : act('batalkan', 'Batalkan', 'btn-danger-outline')}`}</div></td></tr>`;
   }
   async function loadList() {
     const l = st.list;
@@ -448,7 +448,7 @@
         <div class="ivl-total">${rp(o.total)}</div></div>
       <div class="ivl-info"><div><span>No. Invoice</span><b>${noInv(o.nomor)}</b></div><div><span>Customer</span><b>${esc(o.customer)}</b></div><div><span>Metode bayar</span><b>${esc(o.metode)}</b></div>
         <div><span>Status</span><b class="ivl-alur"><span class="badge badge-warn">Belum Lunas</span><span aria-label="menjadi">&rarr;</span><span class="badge badge-ok">Lunas</span></b></div></div>
-      <p class="ivl-note">Setelah jadi Lunas, status tidak bisa dikembalikan ke Belum Lunas.</p>
+      <p class="ivl-note">Setelah jadi Lunas, status tidak bisa dikembalikan ke Belum Lunas, dan invoice ini hanya bisa dibatalkan admin.</p>
       <div class="error-msg" style="display:none;" role="alert"></div>
       <div class="modal-actions"><button type="button" class="btn-outline" data-m="close">Belum</button><button type="button" class="btn ivl-ok" data-m="ok">Ya, Sudah Lunas</button></div></div>`;
     document.body.appendChild(el);

@@ -262,6 +262,7 @@ router.patch('/:id', wrap(async (req, res) => {
   if (b.status === 'lunas') row.status = 'lunas';
   else if (b.status !== undefined) return res.status(409).json({ error: 'Invoice yang sudah Lunas tidak bisa dikembalikan ke Belum Lunas.' }); // status cuma bisa maju
   if (row.status && (old.batal || old.jenis !== 'invoice')) throw new BadInput('Status data ini tidak bisa diubah');
+  if (b.batal === true && old.status === 'lunas' && !req.me.admin) return res.status(403).json({ error: 'Invoice yang sudah Lunas hanya bisa dibatalkan admin.' });
   if (typeof b.batal === 'boolean') row.batal = b.batal;
   const { data, error } = await supabase.from(TABLE).update(row).eq('id', old.id).select('*').single();
   if (error) throw error;
