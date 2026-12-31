@@ -18,7 +18,7 @@
 <div id="appShell"></div>
 <script>(function(){var errs=[];addEventListener('error',function(e){var t=e.target;errs.push(t&&t.src?'Gagal memuat '+t.src.split('?')[0].replace(location.origin,''):(e.message||'error'));},true);addEventListener('unhandledrejection',function(e){errs.push(String(e.reason&&e.reason.message||e.reason));});setTimeout(function(){var s=document.getElementById('appShell');if(!s||s.firstElementChild)return;var b=document.createElement('div');b.style.cssText='position:fixed;inset:0;z-index:9999;background:#fff;display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,sans-serif';b.innerHTML='<div style="max-width:420px;text-align:center"><h2 style="margin:0 0 8px">Halaman gagal dimuat</h2><p style="color:#555;margin:0 0 14px">Coba muat ulang. Kalau tetap kosong, reset sesi lalu login lagi.</p><pre id="wdErr" style="text-align:left;background:#f4f4f6;padding:10px;border-radius:8px;font-size:12px;white-space:pre-wrap;max-height:120px;overflow:auto"></pre><button id="wdReload" style="padding:10px 16px;margin:4px;border:0;border-radius:8px;background:#1b2ab4;color:#fff;cursor:pointer">Muat ulang</button><button id="wdReset" style="padding:10px 16px;margin:4px;border:1px solid #ccc;border-radius:8px;background:#fff;cursor:pointer">Reset sesi &amp; login ulang</button></div>';document.body.appendChild(b);document.getElementById('wdErr').textContent=errs.length?errs.slice(0,5).join('\n'):'(tidak ada error tercatat)';document.getElementById('wdReload').onclick=function(){location.reload();};document.getElementById('wdReset').onclick=function(){try{localStorage.clear();}catch(e){}try{sessionStorage.clear();}catch(e){}location.href='/login.html';};},4000);})();</script>
 
-<script src="js/api.js?v=242a387d"></script>
+<script src="js/api.js?v=1e63ddf6"></script>
 <script src="js/ui.js?v=30f7dc33"></script>
 <script src="js/reminder.js?v=253b3c74"></script>
 <script>renderAppShell((function(){var t=new URLSearchParams(location.search).get('tab');return ['import','kirim-pesanan','cek-status','export','performance','affiliate','estimasi','konfigurasi','retur','todo','jadwal','invoice','users'].indexOf(t)>-1?t:'dashboard'})());</script>
@@ -655,7 +655,7 @@
 
   <div id="panel-users" style="display:none;">
     <h1 class="page-title">Akun Tim</h1>
-    <p class="page-subtitle">Tambah, nonaktifkan, atau atur akses akun tim.</p>
+    <p class="page-subtitle">Tambah, ubah role, nonaktifkan, atau hapus akun tim.</p>
     <div class="card">
       <div class="card-title">Tambah Akun</div>
       <div class="form-row">
@@ -742,6 +742,51 @@
     </div>
   </div>
 
+  <div class="modal-overlay" id="roleOverlay" style="display:none;" onclick="if(event.target===this) closeRoleModal();">
+    <div class="modal-box" style="max-width:400px;">
+      <div class="modal-header">
+        <div>
+          <div class="modal-title">Ubah Role</div>
+          <div class="modal-subtitle" id="roleSubtitle"></div>
+        </div>
+        <button class="modal-close" onclick="closeRoleModal()">&times;</button>
+      </div>
+      <div style="margin-top:12px;">
+        <label for="roleSelect">Role baru</label>
+        <select id="roleSelect">
+          <option value="packing">Tim Packing</option>
+          <option value="inventory">Staff Inventory</option>
+          <option value="cs">Customer Service</option>
+          <option value="admin">Admin</option>
+        </select>
+      </div>
+      <div class="hint msg-line" id="roleMsg" style="color:var(--danger);"></div>
+      <div class="row-actions" style="margin-top:14px; justify-content:flex-end;">
+        <button type="button" class="btn-outline" onclick="closeRoleModal()">Batal</button>
+        <button type="button" class="btn" id="roleBtn" onclick="submitRole()">Simpan Role</button>
+      </div>
+      <p class="hint" style="margin:12px 0 0;">Langsung berlaku tanpa login ulang. Pengaturan di Atur Akses kembali ke bawaan role baru.</p>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="deleteUserOverlay" style="display:none;" onclick="if(event.target===this) closeDeleteUserModal();">
+    <div class="modal-box" style="max-width:400px;">
+      <div class="modal-header">
+        <div>
+          <div class="modal-title">Hapus Akun?</div>
+          <div class="modal-subtitle" id="deleteUserSubtitle"></div>
+        </div>
+        <button class="modal-close" onclick="closeDeleteUserModal()">&times;</button>
+      </div>
+      <p style="margin:12px 0 0;">Akun ini langsung keluar dan tidak bisa login lagi. Riwayat scan dan packing tetap tersimpan dengan namanya. Akun yang sudah dihapus tidak bisa dikembalikan dari menu ini.</p>
+      <div class="hint msg-line" id="deleteUserMsg" style="color:var(--danger);"></div>
+      <div class="row-actions" style="margin-top:14px; justify-content:flex-end;">
+        <button type="button" class="btn-outline" onclick="closeDeleteUserModal()">Batal</button>
+        <button type="button" class="btn btn-danger" id="deleteUserBtn" onclick="submitDeleteUser()">Hapus Akun</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-overlay" id="resetPwOverlay" style="display:none;" onclick="if(event.target===this) closeResetPwModal();">
     <div class="modal-box" style="max-width:400px;">
       <div class="modal-header">
@@ -774,7 +819,7 @@
 </div>
 
 <script src="js/afParser.js?v=137a0c9f"></script>
-<script src="js/dashboard.js?v=564d5498"></script>
+<script src="js/dashboard.js?v=d1e3197d"></script>
 <script src="js/todo.js?v=ed770846"></script>
 <script src="js/picker.js?v=881e3aa8"></script>
 <script src="js/jadwal.js?v=0fa4fb81"></script>

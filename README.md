@@ -257,6 +257,7 @@ Halaman **`inventory.html`** buat kelola stok produk, terpisah dari alur packing
 - Upload gambar produk (maks 4MB) langsung ke Supabase Storage lewat backend.
 - **Auto-kurangi stok otomatis**: begitu tim packing scan barcode & pesanan ditandai `sudah_packing`, sistem otomatis cocokkan SKU pesanan itu ke tabel `products` dan mengurangi stoknya (dicatat sebagai riwayat "Otomatis (Packing)"). SKU yang belum terdaftar di Inventory dilewatin diam-diam, gak bikin proses scan gagal.
 - **Sub-akun & izin bisa diatur admin**: role baru `inventory` (staff gudang) selain `admin`/`cs`/`packing` yang sudah ada. Di menu **Kelola Akun**, tiap akun (selain admin) punya tombol **"Atur Akses"** buat toggle 4 izin granular: Lihat Stok, Tambah/Kurangi Stok, Kelola Produk, Kelola Sub-Akun — jadi admin bisa kasih akses beda-beda per staff sesuai kebutuhan (misal staff packing cuma boleh lihat stok, gak boleh edit produk).
+- **Ubah role & hapus akun** (Akun Tim, khusus admin): role baru langsung berlaku tanpa login ulang dan izin khusus akun kembali ke bawaan. Hapus = akun ditandai `permissions.deleted_at`, dinonaktifkan, dan username-nya bisa dipakai lagi; barisnya tetap ada di tabel `users` supaya riwayat scan menampilkan namanya. Jangan menghapus baris `users` lewat Supabase.
 
 **Batasan yang perlu diketahui:**
 - Auto-kurangi stok mencocokkan berdasarkan **SKU** di kolom `orders.sku` (hasil import) ke `products.sku` — pastikan SKU yang didaftarkan di Inventory sama persis dengan SKU yang dipakai di file export marketplace.

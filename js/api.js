@@ -88,6 +88,7 @@ async function apiOnce(path, opts) {
   if (!res.ok) {
     const err = apiErrorFrom(res, data, rawText);
     if ([502, 503, 504].includes(res.status)) err.transient = true;
+    if (res.status === 403) syncSession(); // mungkin role akun ini baru diubah admin
     throw err;
   }
   return data;
@@ -143,6 +144,21 @@ function visibleInterval(fn, ms) {
   return () => { stop(); document.removeEventListener('visibilitychange', onVis); };
 }
 
+// Role bisa diubah admin selagi akun ini login. Server langsung memakai role baru; di sini data sesi di browser
+// disamakan, lalu halaman dibuka ulang supaya menu dan halamannya sesuai role yang baru.
+let sessionSync = null;
+function syncSession() {
+  if (sessionSync) return sessionSync;
+  sessionSync = api('/auth/me').then((data) => {
+    const old = getUser();
+    if (!old || !data.user || data.user.id !== old.id || data.user.role === old.role) return;
+    setSession(getToken(), data.user);
+    window.location.replace('/index.html');
+  }).catch(() => { /* gagal memeriksa: dicoba lagi di halaman berikutnya */ })
+    .finally(() => { setTimeout(() => { sessionSync = null; }, 10000); });
+  return sessionSync;
+}
+
 // Guard: panggil di awal tiap halaman yang butuh login
 function requireLogin(allowedRoles) {
   const user = getUser();
@@ -155,6 +171,7 @@ function requireLogin(allowedRoles) {
     window.location.href = '/login.html';
     return null;
   }
+  syncSession();
   return user;
 }
 

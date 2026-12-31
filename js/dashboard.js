@@ -1845,8 +1845,10 @@ async function loadUsers() {
         <td><div class="row-actions">
           ${u.role !== 'admin' ? `<button class="btn-outline btn-sm" onclick="openPermModal(${u.id})">Atur Akses</button>` : ''}
           ${u.role === 'admin' && meTodoAll && u.id !== user.id ? `<button class="btn-outline btn-sm" onclick="toggleTodoAll(${u.id}, ${!todoAll(u)})">${todoAll(u) ? 'Batasi To-Do' : 'Buka Semua To-Do'}</button>` : ''}
+          ${u.id === user.id || (todoAll(u) && !meTodoAll) ? '' : `<button class="btn-outline btn-sm" onclick="openRoleModal(${u.id})">Ubah Role</button>`}
           ${todoAll(u) && !meTodoAll ? '' : `<button class="btn-outline btn-sm" onclick="openResetPwModal(${u.id})">Reset Password</button>
           <button class="btn-outline btn-sm" onclick="toggleActive(${u.id}, ${u.active ? 0 : 1})">${u.active ? 'Nonaktifkan' : 'Aktifkan'}</button>`}
+          ${u.id === user.id || (todoAll(u) && !meTodoAll) ? '' : `<button class="btn-outline btn-sm btn-danger-outline" onclick="openDeleteUserModal(${u.id})">Hapus</button>`}
         </div></td>
       </tr>
     `).join('');
@@ -1895,6 +1897,76 @@ async function togglePerm(userId, key, value) {
   } catch (e) {
     alert(e.message || 'Gagal memperbarui izin akses. Coba lagi.');
     openPermModal(userId); // revert tampilan toggle ke kondisi terakhir yang valid
+  }
+}
+
+// ---------- Ubah role & hapus akun (khusus admin) ----------
+let roleUserId = null;
+function openRoleModal(userId) {
+  const u = usersCache.find((x) => x.id === userId);
+  if (!u) return;
+  roleUserId = userId;
+  document.getElementById('roleSubtitle').textContent = `${u.full_name} · ${ROLE_LABEL_ID[u.role] || u.role}`;
+  document.getElementById('roleSelect').value = u.role;
+  document.getElementById('roleMsg').textContent = '';
+  document.getElementById('roleOverlay').style.display = 'flex';
+}
+function closeRoleModal() {
+  document.getElementById('roleOverlay').style.display = 'none';
+  roleUserId = null;
+}
+async function submitRole() {
+  const u = usersCache.find((x) => x.id === roleUserId);
+  const role = document.getElementById('roleSelect').value;
+  const msg = document.getElementById('roleMsg');
+  const btn = document.getElementById('roleBtn');
+  if (!u) return;
+  if (role === u.role) { msg.textContent = 'Pilih role yang berbeda dari role sekarang.'; return; }
+  btn.disabled = true;
+  msg.textContent = '';
+  try {
+    await api(`/users/${u.id}/role`, { method: 'PATCH', body: JSON.stringify({ role }) });
+    packerOptionsCache = null;
+    closeRoleModal();
+    toast(`Role ${u.full_name} sekarang ${ROLE_LABEL_ID[role]}.`, 'ok');
+    loadUsers();
+  } catch (e) {
+    msg.textContent = e.message || 'Gagal mengubah role. Coba lagi.';
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+let deleteUserId = null;
+function openDeleteUserModal(userId) {
+  const u = usersCache.find((x) => x.id === userId);
+  if (!u) return;
+  deleteUserId = userId;
+  document.getElementById('deleteUserSubtitle').textContent = `${u.full_name} · ${u.username} · ${ROLE_LABEL_ID[u.role] || u.role}`;
+  document.getElementById('deleteUserMsg').textContent = '';
+  document.getElementById('deleteUserOverlay').style.display = 'flex';
+}
+function closeDeleteUserModal() {
+  document.getElementById('deleteUserOverlay').style.display = 'none';
+  deleteUserId = null;
+}
+async function submitDeleteUser() {
+  const u = usersCache.find((x) => x.id === deleteUserId);
+  const msg = document.getElementById('deleteUserMsg');
+  const btn = document.getElementById('deleteUserBtn');
+  if (!u) return;
+  btn.disabled = true;
+  msg.textContent = '';
+  try {
+    await api(`/users/${u.id}`, { method: 'DELETE' });
+    packerOptionsCache = null;
+    closeDeleteUserModal();
+    toast(`Akun ${u.full_name} dihapus.`, 'ok');
+    loadUsers();
+  } catch (e) {
+    msg.textContent = e.message || 'Gagal menghapus akun. Coba lagi.';
+  } finally {
+    btn.disabled = false;
   }
 }
 

@@ -17,19 +17,63 @@ function resolveSecret() {
 }
 const SECRET = resolveSecret();
 
-function requireAuth(req, res, next) {
+// ---------- Data akun terbaru ----------
+// Role yang ikut di token login bisa basi (token berlaku 12 jam). Supaya ubah role, nonaktif, dan hapus akun
+// langsung berlaku di sesi yang sedang login, akun dibaca ulang dari database dan disimpan sebentar di memori
+// (satu halaman memanggil banyak API sekaligus; semuanya cukup memakai satu query).
+const ACCOUNT_TTL_MS = 15000;
+const accountCache = new Map(); // id -> { at, user, pending }
+function freshAccount(id) {
+  const hit = accountCache.get(id);
+  if (hit && hit.pending) return hit.pending;
+  if (hit && Date.now() - hit.at < ACCOUNT_TTL_MS) return Promise.resolve(hit.user);
+  const entry = { at: 0, user: null, pending: null };
+  entry.pending = (async () => {
+    try {
+      const { data, error } = await supabase
+        .from('users')
+        .select('id, username, full_name, role, permissions, active')
+        .eq('id', id)
+        .maybeSingle();
+      if (error) throw error;
+      entry.at = Date.now();
+      entry.user = data || null;
+      return entry.user;
+    } catch (e) {
+      if (accountCache.get(id) === entry) accountCache.delete(id);
+      throw e;
+    } finally { entry.pending = null; }
+  })();
+  accountCache.set(id, entry);
+  return entry.pending;
+}
+// Dipanggil tiap kali data sebuah akun diubah.
+const forgetAccount = (id) => accountCache.delete(Number(id));
+
+async function requireAuth(req, res, next) {
   const header = req.headers.authorization;
   if (!header || !header.startsWith('Bearer ')) {
     return res.status(401).json({ error: 'Belum login' });
   }
   const token = header.split(' ')[1];
+  let payload;
   try {
-    const payload = jwt.verify(token, SECRET);
-    req.user = payload; // { id, username, full_name, role }
-    next();
+    payload = jwt.verify(token, SECRET);
   } catch (e) {
     return res.status(401).json({ error: 'Sesi sudah habis. Login lagi.' });
   }
+  let account;
+  try {
+    account = await freshAccount(payload.id);
+  } catch (e) {
+    // Database sedang bermasalah: 503 (dicoba ulang oleh browser), bukan 401 yang membuat semua orang logout.
+    console.error('[auth] gagal memeriksa akun:', e && e.message);
+    return res.status(503).json({ error: 'Server sedang sibuk. Coba lagi sebentar lagi.' });
+  }
+  if (!account || !account.active) return res.status(401).json({ error: 'Sesi sudah habis. Login lagi.' });
+  // { id, username, full_name, role, permissions }: selalu keadaan terbaru, bukan isi token
+  req.user = { ...payload, username: account.username, full_name: account.full_name, role: account.role, permissions: effectivePermissions(account) };
+  next();
 }
 
 function requireRole(...roles) {
@@ -87,4 +131,4 @@ function requirePermission(key) {
   };
 }
 
-module.exports = { requireAuth, requireRole, requirePermission, effectivePermissions, DEFAULT_PERMISSIONS, SECRET };
+module.exports = { forgetAccount, requireAuth, requireRole, requirePermission, effectivePermissions, DEFAULT_PERMISSIONS, SECRET };
