@@ -101,7 +101,7 @@ Tabel "Pesanan Sudah Dikirim" di Dashboard nampilin semua pesanan berstatus resi
 Kalkulator biaya sablon (Rp 2.200 per pcs per sisi per warna, `TARIF_SABLON` di `api/_lib/routes/invoice.js`), invoice penjualan offline (Word dan PDF), dan laporan sablon bulanan (+ export Excel). Tampilan: `js/invoice.js`, tabel: `migration-invoice-sablon.sql`.
 
 - Harga satuan dibaca dari Google Sheet "Price List Details" tab Harga Offline paling lama tiap 5 menit (`api/_lib/offlinePrices.js`). Invoice yang sudah disimpan tidak ikut berubah.
-- File Word dibuat dari `api/_lib/invoiceTemplate.docx` (isinya token seperti `{{NOMOR}}`). Nama toko, alamat, dan dua rekening (total akhir di bawah Rp 2.000.000, dan Rp 2.000.000 ke atas, `BATAS_REKENING` di `api/_lib/invoiceDoc.js`) diisi admin di halamannya dan disimpan di `estimasi_settings` key `invoice_profil`, tidak di repo.
+- Desain PDF dan Word ada di `api/_lib/invoiceDoc.js` (isi dan ukurannya dipakai bersama); logo dan font (Plus Jakarta Sans, lisensi OFL) di `api/_lib/invoiceAssets`. Nama toko, alamat, dan dua rekening (total akhir di bawah Rp 2.000.000, dan Rp 2.000.000 ke atas, `BATAS_REKENING` di `api/_lib/invoiceDoc.js`) diisi admin di halamannya dan disimpan di `estimasi_settings` key `invoice_profil`, tidak di repo.
 
 ### To-Do List (khusus admin)
 
