@@ -25,6 +25,11 @@ function lines(o) {
   return out;
 }
 
+// Total akhir (setelah diskon dan ongkir) menentukan rekening yang dicetak: di bawah batas memakai
+// rekening_kecil, mulai dari batas memakai rekening perusahaan. Kalau rekening_kecil kosong, semua memakai rekening perusahaan.
+const BATAS_REKENING = 2000000;
+const rekeningFor = (profil, total) => (Number(total) < BATAS_REKENING && profil.rekening_kecil) || profil.rekening || '';
+
 function fields(o, profil) {
   return {
     NOMOR: noInvoice(o.nomor), TANGGAL: o.tanggal.split('-').reverse().join('/'),
@@ -32,7 +37,7 @@ function fields(o, profil) {
     METODE: o.metode || '-', STATUS: o.status === 'lunas' ? 'Lunas' : 'Belum Lunas',
     SUBTOTAL: rp(o.subtotal), DISKON_LABEL: o.diskon_tipe === 'persen' && o.diskon > 0 ? `Diskon (${Number(o.diskon_nilai)}%)` : 'Diskon',
     DISKON: o.diskon > 0 ? '- ' + rp(o.diskon) : rp(0), ONGKIR: rp(o.ongkir), TOTAL: rp(o.total),
-    REKENING: 'Rekening Number\n' + (profil.rekening || '-'),
+    REKENING: 'Rekening Number\n' + (rekeningFor(profil, o.total) || '-'),
     TOKO: profil.nama || '', ALAMAT_TOKO: profil.alamat || '', PENUTUP: profil.penutup || '',
   };
 }
@@ -127,4 +132,4 @@ function buildPdf(o, profil) {
   return done;
 }
 
-module.exports = { buildDocx, buildPdf, sablonLabel, noInvoice, UnsupportedText };
+module.exports = { buildDocx, buildPdf, rekeningFor, BATAS_REKENING, sablonLabel, noInvoice, UnsupportedText };

@@ -2,7 +2,7 @@ const express = require('express');
 const supabase = require('../supabase');
 const { requireAuth } = require('../auth');
 const offlinePrices = require('../offlinePrices');
-const { buildDocx, buildPdf, noInvoice, UnsupportedText } = require('../invoiceDoc');
+const { buildDocx, buildPdf, BATAS_REKENING, noInvoice, UnsupportedText } = require('../invoiceDoc');
 
 // ---------- Invoice penjualan offline + sablon (admin & CS) ----------
 // Tabel offline_orders (migration-invoice-sablon.sql). Semua angka dihitung ulang di server;
@@ -15,7 +15,7 @@ const METODE = ['Transfer', 'Cash', 'QRIS', 'COD'];
 const PAGE_SIZE = 25;
 const PAGE = 1000;
 const PROFIL_KEY = 'invoice_profil';
-const PROFIL_KOSONG = { nama: '', alamat: '', rekening: '', penutup: 'Terima kasih atas pembelian Anda • Invoice ini merupakan bukti transaksi penjualan offline.' };
+const PROFIL_KOSONG = { nama: '', alamat: '', rekening: '', rekening_kecil: '', penutup: 'Terima kasih atas pembelian Anda • Invoice ini merupakan bukti transaksi penjualan offline.' };
 
 class BadInput extends Error {}
 const MISSING_MSG = 'Tabel invoice belum ada di database. Jalankan migration-invoice-sablon.sql di Supabase SQL Editor.';
@@ -126,14 +126,14 @@ router.get('/meta', wrap(async (req, res) => {
   if (last.error) throw last.error;
   const names = {}; // nama terakhir yang diketik untuk tiap SKU
   last.data.forEach((o) => o.items.forEach((it) => { if (it.sku && it.nama && !(it.sku in names)) names[it.sku] = it.nama; }));
-  res.json({ prices, names, nomor, profil, tarif: TARIF_SABLON, metode: METODE, me: req.me });
+  res.json({ prices, names, nomor, profil, tarif: TARIF_SABLON, batas_rekening: BATAS_REKENING, metode: METODE, me: req.me });
 }));
 
 router.put('/profil', wrap(async (req, res) => {
   if (!req.me.admin) return res.status(403).json({ error: 'Data toko hanya bisa diubah admin.' });
   const b = req.body || {};
-  const rekening = String(b.rekening ?? '').split(/\r?\n/).map((l) => text(l, 120)).filter(Boolean).slice(0, 5).join('\n');
-  const profil = { nama: text(b.nama, 80), alamat: text(b.alamat, 200), rekening, penutup: text(b.penutup, 200) };
+  const rek = (v) => String(v ?? '').split(/\r?\n/).map((l) => text(l, 120)).filter(Boolean).slice(0, 5).join('\n');
+  const profil = { nama: text(b.nama, 80), alamat: text(b.alamat, 200), rekening: rek(b.rekening), rekening_kecil: rek(b.rekening_kecil), penutup: text(b.penutup, 200) };
   if (!profil.nama) throw new BadInput('Nama toko wajib diisi');
   const { error } = await supabase.from('estimasi_settings')
     .upsert({ key: PROFIL_KEY, value: JSON.stringify(profil), updated_at: new Date().toISOString(), updated_by: req.me.id }, { onConflict: 'key' });

@@ -1410,6 +1410,7 @@ button.btn-ghost.iv-pakai { padding: 0 2px; font-size: 12.5px; }
 .iv-sum-rows .is-line { margin-top: 6px; padding-top: 11px; border-top: 1px solid var(--border); }
 .iv-sum-rows .is-total { margin: 6px 0 14px; padding-top: 12px; border-top: 1px solid var(--border); }
 .iv-sum-rows .is-total b { font-size: 22px; letter-spacing: -.02em; }
+.iv-rek { margin: 0 0 14px; line-height: 1.5; overflow-wrap: anywhere; }
 .iv-sum-form { margin-top: 12px; }
 .iv-diskon { display: grid; grid-template-columns: minmax(0, 1fr) 96px; gap: 8px; }
 button.btn.iv-save { width: 100%; }

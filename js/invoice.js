@@ -279,7 +279,14 @@
     const row = (a, b, cls) => `<div class="${cls || ''}"><span>${a}</span><b>${b}</b></div>`;
     $('ivBiaya').innerHTML = (inv ? row('Harga barang', rp(c.barang)) : row('Jumlah disablon', num(c.pcs) + ' pcs') + row('Total cetakan', num(c.cetak)))
       + row(`Sablon <span class="hint">${rp(tarif())} per sisi per warna</span>`, rp(c.sablon)) + (inv ? row('Subtotal', rp(c.subtotal), 'is-line') : '');
-    $('ivTotal').innerHTML = (c.diskon ? row('Potongan diskon', '- ' + rp(c.diskon)) : '') + row('Total', rp(c.total), 'is-total');
+    $('ivTotal').innerHTML = (c.diskon ? row('Potongan diskon', '- ' + rp(c.diskon)) : '') + row('Total', rp(c.total), 'is-total') + (inv && c.total ? rekHtml(c.total) : '');
+  }
+  // Rekening yang akan tercetak; aturannya sama dengan rekeningFor di api/_lib/invoiceDoc.js.
+  function rekHtml(total) {
+    if (!st.meta) return '';
+    const p = st.meta.profil;
+    const rek = (total < st.meta.batas_rekening && p.rekening_kecil) || p.rekening;
+    return rek ? `<p class="hint iv-rek">Rekening di invoice:<br>${esc(rek).replace(/\n/g, '<br>')}</p>` : '';
   }
   function showErr(m) { const e = $('ivErr'); e.textContent = m || ''; e.style.display = m ? 'block' : 'none'; }
 
@@ -558,16 +565,18 @@
       <div class="iv-data">
         <div><label for="ivpNama">Nama toko</label><input id="ivpNama" value="${esc(p.nama)}" maxlength="80"></div>
         <div><label for="ivpAlamat">Alamat dan No. Telp</label><input id="ivpAlamat" value="${esc(p.alamat)}" maxlength="200"></div>
-        <div><label for="ivpRek">Rekening <span class="hint">Satu baris per rekening</span></label><textarea id="ivpRek" rows="2">${esc(p.rekening)}</textarea></div>
-        <div><label for="ivpTutup">Kalimat di bawah halaman</label><textarea id="ivpTutup" rows="2" maxlength="200">${esc(p.penutup)}</textarea></div>
+        <div><label for="ivpRekKecil">Rekening untuk total di bawah ${rp(st.meta.batas_rekening)}</label><textarea id="ivpRekKecil" rows="2" placeholder="Kalau kosong, memakai rekening perusahaan">${esc(p.rekening_kecil)}</textarea></div>
+        <div><label for="ivpRek">Rekening untuk total ${rp(st.meta.batas_rekening)} ke atas</label><textarea id="ivpRek" rows="2">${esc(p.rekening)}</textarea></div>
+        <div class="is-wide"><label for="ivpTutup">Kalimat di bawah halaman</label><textarea id="ivpTutup" rows="2" maxlength="200">${esc(p.penutup)}</textarea></div>
       </div><button type="button" class="btn-outline" data-a="profil">Simpan Data Toko</button></details>`;
   }
   async function saveProfil(btn) {
     btn.disabled = true;
     try {
-      const { profil } = await api('/invoice/profil', { method: 'PUT', body: JSON.stringify({ nama: $('ivpNama').value, alamat: $('ivpAlamat').value, rekening: $('ivpRek').value, penutup: $('ivpTutup').value }) });
+      const { profil } = await api('/invoice/profil', { method: 'PUT', body: JSON.stringify({ nama: $('ivpNama').value, alamat: $('ivpAlamat').value, rekening: $('ivpRek').value, rekening_kecil: $('ivpRekKecil').value, penutup: $('ivpTutup').value }) });
       st.meta.profil = profil;
       paintNotice();
+      paintTotals();
       say('Data toko tersimpan. Berlaku untuk semua invoice yang di-download setelah ini.', 'ok');
     } catch (e) { say(e.message, 'err'); }
     btn.disabled = false;
